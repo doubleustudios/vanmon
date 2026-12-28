@@ -114,8 +114,9 @@ test('shadows go along, and are not drawn again when nobody moves', async ({ pag
   const walking = await triangles();
   await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 7, y: 8 });
   await expectLooks(page, [['shadow', 548, 365]]);
-  expect(walking).toBeGreaterThan(150_000);
-  expect(walking).toBeLessThan(220_000);
+  // The shadow of the land is drawn from far fewer triangles than the land. Without it, about 98,000.
+  expect(walking).toBeGreaterThan(99_000);
+  expect(walking).toBeLessThan(125_000);
 
   // To the right and then down, so the player has to turn to the camera at the end.
   await showArea(page, { map: 'town', x: 7, y: 5 });
@@ -130,7 +131,8 @@ test('counts the pictures for grown-ups who ask for it', async ({ page, site }) 
   await open(page, site);
   await expect(page.getByText(/fps/)).toHaveCount(0);
   await page.goto(`${page.url()}?fps`);
-  await expect(page.getByRole('button', { name: /^\d+ fps, slowest \d+$/ })).toBeVisible();
+  await named(page, words.play).click();
+  await expect(page.getByRole('button', { name: /^\d+ fps, slowest \d+, sharpness 1$/ })).toBeVisible();
 });
 
 test('a ring shows where a tap leads, and goes away', async ({ page, site }) => {

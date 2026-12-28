@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { meshVoxels, VoxelGrid } from './grid.ts';
+import { meshVoxels, outline, VoxelGrid } from './grid.ts';
 
 const faces = (g: VoxelGrid) => meshVoxels(g).indices.length / 6;
 
@@ -91,5 +91,42 @@ describe('meshVoxels', () => {
     g.set(-1, 0, 0, 0xffffff);
     g.set(2, 0, 0, 0xffffff);
     expect(faces(g)).toBe(0);
+  });
+});
+
+describe('outline', () => {
+  /** Every unit square of a mesh, as the way it faces and where its middle is. */
+  const squares = ({ positions: p, indices }: { positions: number[]; indices: number[] }) => {
+    const found: string[] = [];
+    for (let i = 0; i < indices.length; i += 6) {
+      const corners = indices.slice(i, i + 6).map((n) => p.slice(n * 3, n * 3 + 3));
+      const [a, b, c] = corners as [number[], number[], number[]];
+      const [one, two] = [b.map((n, k) => n - a[k]!), c.map((n, k) => n - a[k]!)];
+      const facing = [0, 1, 2].map((k) => Math.sign(one[(k + 1) % 3]! * two[(k + 2) % 3]! - one[(k + 2) % 3]! * two[(k + 1) % 3]!));
+      const [low, high] = [Math.min, Math.max].map((pick) => [0, 1, 2].map((k) => pick(...corners.map((corner) => corner[k]!))));
+      const steps = (k: number) => Array.from({ length: Math.max(1, high![k]! - low![k]!) }, (_, n) => low![k]! + (high![k] === low![k] ? 0 : n + 0.5));
+      for (const x of steps(0)) for (const y of steps(1)) for (const z of steps(2)) found.push(`${facing} at ${x} ${y} ${z}`);
+    }
+    return found.sort();
+  };
+
+  it('covers exactly the same sides, each once, facing the same way', () => {
+    const g = new VoxelGrid(7, 6, 5);
+    g.box(0, 0, 0, 6, 1, 4, 0xffffff);
+    g.box(2, 1, 1, 3, 1, 2, null); // a pond
+    g.box(4, 2, 1, 6, 4, 3, 0xff0000);
+    g.set(5, 4, 2, null);
+    g.set(1, 4, 1, 0x00ff00); // in the air
+    // meshVoxels may cut a square the other way, so its triangles are put in one order.
+    const { positions, indices } = meshVoxels(g, true);
+    const each = indices.flatMap((_, i) => (i % 6 ? [] : [0, 1, 2, 0, 2, 3].map((corner) => Math.min(...indices.slice(i, i + 6)) + corner)));
+    expect(squares(outline(g))).toEqual(squares({ positions, indices: each }));
+  });
+
+  it('makes one piece of a wall, whatever its colours', () => {
+    const g = new VoxelGrid(8, 8, 1);
+    g.box(0, 0, 0, 7, 7, 0, 0xffffff);
+    g.set(3, 3, 0, 0xff0000);
+    expect(outline(g).indices.length / 6).toBe(5); // the underside is left out
   });
 });

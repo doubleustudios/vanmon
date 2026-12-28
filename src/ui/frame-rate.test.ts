@@ -1,8 +1,8 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFrameCounter, showFrameRate } from './frame-rate.ts';
 
 /** Every answer it gives when pictures come so many ms apart. */
-const answers = (count: ReturnType<typeof createFrameCounter>, gaps: number[]) => {
+const answers = ({ count }: ReturnType<typeof createFrameCounter>, gaps: number[]) => {
   let at = 5000;
   return [0, ...gaps].flatMap((gap) => count((at += gap)) ?? []);
 };
@@ -20,24 +20,42 @@ it('notices one long wait among quick pictures', () => {
   expect(answers(createFrameCounter(), [...times(25, 20), 500])).toEqual([{ now: 26, slowest: 26 }]);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+describe('on the screen', () => {
+  let draw: (at: number) => void;
+  let counts: boolean;
+  let element: HTMLElement;
 
-it.each<[string, (element: HTMLElement) => void]>([
-  ['it is tapped', (element) => element.click()],
-  ['the game comes back from behind another app', () => document.dispatchEvent(new Event('visibilitychange'))],
-])('forgets the slowest second when %s', (_when, act) => {
-  let draw: (at: number) => void = () => undefined;
-  vi.stubGlobal('requestAnimationFrame', (next: typeof draw) => (draw = next));
-  const layer = document.createElement('div');
-  document.body.append(layer);
-  showFrameRate(layer);
-  const element = layer.querySelector('button')!;
-  draw(0);
-  draw(1000);
-  expect(element.textContent).toBe('1 fps, slowest 1');
-  act(element);
-  draw(60_000);
-  draw(60_500);
-  draw(61_000);
-  expect(element.textContent).toBe('2 fps, slowest 2');
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', (next: typeof draw) => (draw = next));
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    counts = true;
+    showFrameRate(layer, { counts: () => counts, sharpness: () => 1.5 });
+    element = layer.querySelector('button')!;
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each<[string, () => void]>([
+    ['it is tapped', () => element.click()],
+    ['the game comes back from behind another app', () => document.dispatchEvent(new Event('visibilitychange'))],
+  ])('forgets the slowest second when %s', (_when, act) => {
+    draw(0);
+    draw(1000);
+    expect(element.textContent).toBe('1 fps, slowest 1, sharpness 1.5');
+    act();
+    draw(60_000);
+    draw(60_500);
+    draw(61_000);
+    expect(element.textContent).toBe('2 fps, slowest 2, sharpness 1.5');
+  });
+
+  it('does not count the pause while an area is built, but remembers the slowest second', () => {
+    for (const at of [0, 500, 1000]) draw(at);
+    counts = false;
+    draw(1400);
+    draw(4000);
+    counts = true;
+    for (const at of [4100, 4500, 4800, 5100]) draw(at);
+    expect(element.textContent).toBe('3 fps, slowest 2, sharpness 1.5');
+  });
 });

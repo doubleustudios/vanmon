@@ -19,7 +19,7 @@ export const words = {
   healed: 'Everyone feels great! 💖',
 
   /** Only for grown-ups, with ?fps in the address. */
-  frameRate: (now: number, slowest: number) => `${now} fps, slowest ${slowest}`,
+  frameRate: (now: number, slowest: number, sharpness: number) => `${now} fps, slowest ${slowest}, sharpness ${sharpness}`,
 
   wildPeeks: (name: string) => `Look! A wild ${name}!`,
 

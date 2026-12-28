@@ -270,7 +270,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && walking && !screens.changing) savePosition(here());
 });
 keepOffline();
-if (new URLSearchParams(location.search).has('fps')) showFrameRate(kit.stage.ui);
+if (world && new URLSearchParams(location.search).has('fps')) {
+  showFrameRate(kit.stage.ui, { counts: () => walking && !screens.changing, sharpness: () => world.sharpness });
+}
 
 // Lets the browser tests in e2e/ look inside. Left out of the real build.
 if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {

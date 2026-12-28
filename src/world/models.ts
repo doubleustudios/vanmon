@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, type Material, Mesh, MeshLambertMaterial } from 'three';
-import { meshVoxels, type VoxelGrid } from './grid.ts';
+import { meshVoxels, outline, type VoxelGrid } from './grid.ts';
 
 /** Every block is painted with this. Its colour comes from the block itself. */
 export const blockMaterial = new MeshLambertMaterial({ vertexColors: true });
@@ -11,6 +11,15 @@ export function toGeometry(grid: VoxelGrid, onFloor = false): BufferGeometry {
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+/** Only good for casting a shadow, and much quicker to draw. */
+export function toShadowGeometry(grid: VoxelGrid): BufferGeometry {
+  const { positions, indices } = outline(grid);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   return geometry;
 }

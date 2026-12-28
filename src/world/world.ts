@@ -27,10 +27,11 @@ import { blockColors } from '../theme.ts';
 import { buildArea, GROUND, VOXELS } from './build-area.ts';
 import { watchFinger } from './finger.ts';
 import { buildKid } from './kid.ts';
-import { blockMaterial, toGeometry, toModel } from './models.ts';
+import { blockMaterial, toGeometry, toModel, toShadowGeometry } from './models.ts';
 import { createPeek } from './peek.ts';
 import { createPeople, type Person } from './people.ts';
 import { watchShadows } from './shadows.ts';
+import { createSharpness } from './sharpness.ts';
 import { buildSign, removeSign } from './sign.ts';
 
 /** How tall the player stands, in map tiles. Everything below is in map tiles too. */
@@ -49,11 +50,13 @@ const BOB = 0.1;
 const MARKER_MS = 500;
 /** A pause, such as another app in front, must not make anyone jump ahead. */
 const LONGEST_FRAME_MS = 100;
-/** As sharp as an iPad. Phones that ask for more would draw twice as much, for no difference anyone can see. */
-const SHARPEST = 2;
+/** What is on this layer is not seen itself, but its shadow is. */
+const SHADOW_LAYER = 1;
 
 /** The block world on the screen. It draws, and leaves the rules to src/logic. */
 export interface World {
+  /** Pixels drawn for each CSS pixel. It goes down on a device that cannot keep up. */
+  readonly sharpness: number;
   /** Builds an area and puts it in place of the one before, with the camera back where it began. */
   showArea(map: GameMap, people: readonly Person[]): void;
   /** Draws the player where they are on their walk. */
@@ -79,10 +82,17 @@ export interface WorldEvents {
   onFrame: (ms: number) => boolean;
 }
 
+/** Without one, everything is worked out by the processor, which is many times slower. */
+function hasGraphicsCard(): boolean {
+  const graphics = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+  graphics?.getExtension('WEBGL_lose_context')?.loseContext();
+  return graphics !== null;
+}
+
 /** Null when this browser cannot draw in 3D. */
 export function openRenderer(): WebGLRenderer | null {
   try {
-    return new WebGLRenderer({ antialias: true, stencil: true });
+    return new WebGLRenderer({ antialias: hasGraphicsCard(), stencil: true });
   } catch (error) {
     console.error(error);
     return null;
@@ -105,12 +115,16 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.03;
+  sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
 
   const land = new Mesh(undefined, blockMaterial);
-  land.castShadow = true;
   land.receiveShadow = true;
-  scene.add(land);
+  /** Casts the land's shadow. The land itself has a hundred times as many sides. */
+  const landShadow = new Mesh(undefined, blockMaterial);
+  landShadow.castShadow = true;
+  landShadow.layers.set(SHADOW_LAYER);
+  scene.add(land, landShadow);
 
   const people = createPeople(scene);
   const wild = createPeek(scene);
@@ -178,10 +192,19 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
     },
   });
 
+  const sharpness = createSharpness();
+  const setSharpness = () => {
+    const ratio = Math.min(stage.fit.pixelRatio, sharpness.now);
+    // Setting it makes a new canvas, even when it is the same.
+    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+  };
+
   const shadowsMoved = watchShadows(scene);
   let last = performance.now();
   renderer.setAnimationLoop(() => {
     const now = performance.now();
+    sharpness.drew(now - last);
+    setSharpness();
     const ms = Math.min(LONGEST_FRAME_MS, now - last);
     last = now;
     const passing = onFrame(ms);
@@ -195,8 +218,8 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
     renderer.render(scene, camera);
   });
 
-  stage.onFit(({ cssWidth, cssHeight, pixelRatio }) => {
-    renderer.setPixelRatio(Math.min(pixelRatio, SHARPEST));
+  stage.onFit(({ cssWidth, cssHeight }) => {
+    setSharpness();
     // CSS keeps the canvas the size of the window.
     renderer.setSize(cssWidth, cssHeight, false);
     camera.aspect = cssWidth / cssHeight;
@@ -204,11 +227,19 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
   });
 
   return {
+    get sharpness() {
+      return renderer.getPixelRatio();
+    },
     showArea(map, inIt) {
+      const blocks = buildArea(map);
       land.geometry.dispose();
-      land.geometry = toGeometry(buildArea(map), true);
-      land.geometry.translate(0, -GROUND, 0);
-      land.geometry.scale(1 / VOXELS, 1 / VOXELS, 1 / VOXELS);
+      land.geometry = toGeometry(blocks, true);
+      landShadow.geometry.dispose();
+      landShadow.geometry = toShadowGeometry(blocks);
+      for (const { geometry } of [land, landShadow]) {
+        geometry.translate(0, -GROUND, 0);
+        geometry.scale(1 / VOXELS, 1 / VOXELS, 1 / VOXELS);
+      }
       signs.forEach(removeSign);
       signs = (map.def.signs ?? []).map((sign) => buildSign(sign, map));
       for (const sign of signs) scene.add(sign);
