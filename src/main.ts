@@ -78,8 +78,14 @@ function goTo(touched: Point, ground: Point): void {
   if (isStanding(walk)) greet();
 }
 
-function passTime(ms: number): void {
-  if (!walking || hold.held || screens.changing || isStanding(walk)) return;
+/** Moves the walk on. Answers whether time is passing at all. */
+function passTime(ms: number): boolean {
+  if (hold.held) return false;
+  if (walking && !screens.changing && !isStanding(walk)) walkOn(ms);
+  return true;
+}
+
+function walkOn(ms: number): void {
   const step = stepWalk(walk, ms);
   walk = step.walk;
   world!.showWalk(walk);
@@ -116,7 +122,12 @@ function greet(): void {
 /** Whether a step through the grass wakes a wild creature. The walk ends there, to look at it. */
 function wakesWild(tile: Point): boolean {
   const area = AREAS[map.def.id];
-  if (!area || peeking) return false;
+  if (!area) return false;
+  if (peeking) {
+    // One at a time, but these steps count, so the next one is not long in coming.
+    stepsSinceWild += 1;
+    return false;
+  }
   const met = rollEncounter(area, speciesForArea(CREATURES, map.def.id), () => dice.roll(), stepsSinceWild);
   stepsSinceWild += 1;
   if (!met) return false;
@@ -136,14 +147,9 @@ async function showWild(creature: SpeciesDef): Promise<void> {
   const card = wildCard(creature, readAloud);
   view!.tell(card);
   speech.speak(words.wildPeeks(creature.name));
-  try {
-    await world!.peek(peekSpot(map, walk), walk.at, creatureUrl(creature));
-  } catch (error) {
-    console.error(`No picture of ${creature.name}:`, error);
-  } finally {
-    card.remove();
-    peeking = false;
-  }
+  await world!.peek(peekSpot(map, walk), walk.at, creatureUrl(creature));
+  card.remove();
+  peeking = false;
 }
 
 /** Home at last: everyone wakes up, rested. */
@@ -268,5 +274,5 @@ if (new URLSearchParams(location.search).has('fps')) showFrameRate(kit.stage.ui)
 
 // Lets the browser tests in e2e/ look inside. Left out of the real build.
 if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
-  Object.assign(window, { __test: { kit, world, dice, loadFigure, showArea, where: here } });
+  Object.assign(window, { __test: { kit, dice, loadFigure, showArea, where: here } });
 }

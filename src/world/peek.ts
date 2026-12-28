@@ -1,4 +1,4 @@
-import { type Mesh, Vector3, type Scene } from 'three';
+import { Group, type Scene, Vector3 } from 'three';
 import { prefersReducedMotion } from '../kit/motion.ts';
 import type { Point } from '../logic/map.ts';
 import { loadFigure } from './figure.ts';
@@ -44,7 +44,8 @@ export function peekPose(ms: number, still = false): PeekPose | null {
 export interface Peek {
   /**
    * A creature peeks out on a tile, looks around, and hops away from `from`.
-   * Resolves when it has gone. Rejects when its picture cannot be had.
+   * Resolves when it has gone, however long its picture takes: a late one
+   * joins in, and without one there is nothing to see.
    */
   show(tile: Point, from: Point, picture: string): Promise<void>;
   /** Takes it away at once. */
@@ -53,45 +54,43 @@ export interface Peek {
 }
 
 export function createPeek(scene: Scene): Peek {
-  let shown: { figure: Mesh; start: Vector3; away: Vector3; ms: number; gone: () => void } | null = null;
-  /** Goes up by one each time, so a picture that comes too late is not shown. */
-  let latest = 0;
+  let shown: { body: Group; start: Vector3; away: Vector3; ms: number; gone: () => void } | null = null;
 
   const clear = () => {
-    latest += 1;
-    shown?.figure.removeFromParent();
+    shown?.body.removeFromParent();
     shown?.gone();
     shown = null;
   };
 
   return {
-    async show(tile, from, picture) {
+    show(tile, from, picture) {
       clear();
-      const mine = latest;
-      const figure = await loadFigure(picture, CREATURE_SIZE);
-      if (mine !== latest) return;
-      figure.rotation.order = 'YXZ';
-      figure.rotation.x = -LEAN;
+      const body = new Group();
       const start = new Vector3(tile.x + 0.5, 0, tile.y + 0.5);
       const away = new Vector3(tile.x - from.x, 0, tile.y - from.y).normalize();
-      await new Promise<void>((gone) => {
-        shown = { figure, start, away, ms: 0, gone };
-        figure.scale.setScalar(0.001);
-        figure.position.copy(start);
-        scene.add(figure);
+      loadFigure(picture, CREATURE_SIZE).then(
+        (figure) => {
+          figure.rotation.x = -LEAN;
+          body.add(figure);
+        },
+        (error: unknown) => console.error(`No picture of the wild creature at ${tile.x}, ${tile.y}:`, error),
+      );
+      scene.add(body);
+      return new Promise((gone) => {
+        shown = { body, start, away, ms: 0, gone };
       });
     },
     clear,
     move(ms, around) {
       if (!shown) return;
-      shown.ms += ms;
+      const { body, start, away } = shown;
       const pose = peekPose(shown.ms, prefersReducedMotion());
       if (!pose) return clear();
-      const { figure, start, away } = shown;
-      figure.scale.setScalar(Math.max(0.001, pose.size * CREATURE_SIZE));
-      figure.position.copy(start).addScaledVector(away, pose.away);
-      figure.position.y = pose.up;
-      figure.rotation.y = around;
+      shown.ms += ms;
+      body.scale.setScalar(Math.max(0.001, pose.size));
+      body.position.copy(start).addScaledVector(away, pose.away);
+      body.position.y = pose.up;
+      body.rotation.y = around;
     },
   };
 }

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { words } from '../src/ui/words.ts';
-import { expectLooks, figureSize, savedGame, setLuck, showArea, where } from './game.ts';
+import { carryOn, expectLooks, figureSize, pause, savedGame, setLuck, showArea, where } from './game.ts';
 import { expect, open, settled, test } from './site.ts';
 
 test.use({ viewport: { width: 1024, height: 768 } });
@@ -42,13 +42,60 @@ test('usually nobody is in the grass', async ({ page, site }) => {
   await expect(page.getByRole('status')).toHaveCount(0);
 });
 
-test('a creature does not follow into the next area', async ({ page, site }) => {
+test('waits while the game is paused, and goes after that', async ({ page, site }) => {
   await open(page, site);
   await walkThroughGrass(page, 0.1);
+  await expectLooks(page, [['flame', 577, 380]]);
+  await pause(page);
+  await page.waitForTimeout(4000);
+  await expectLooks(page, [['flame', 577, 380]]);
   await expect(page.getByRole('status')).toBeVisible();
-  await showArea(page, { map: 'town', x: 7, y: 5 });
-  await expect(page.getByText('Home Town')).toBeVisible();
+  await carryOn(page);
   await expect(page.getByRole('status')).toHaveCount(0);
+});
+
+test('walking on is fine: nobody else comes meanwhile, and the next is not long in coming', async ({ page, site }) => {
+  await open(page, site);
+  await walkThroughGrass(page, 0.1);
+  const news = page.getByRole('status');
+  await expect(news).toBeVisible();
+  await page.mouse.click(300, 384);
+  await expect.poll(async () => (await savedGame(page))!.position.x).toBeLessThan(5);
+  await expect(news).toHaveCount(1);
+  await expect(news).toHaveCount(0);
+  // The three free steps were taken while the first one was still there.
+  const { x } = await where(page);
+  await page.mouse.click(580, 384);
+  await expect(news).toBeVisible();
+  expect((await where(page)).x - x).toBe(1);
+});
+
+test('a creature stays behind when the player leaves', async ({ page, site }) => {
+  await open(page, site);
+  await walkThroughGrass(page, 0.1);
+  await expectLooks(page, [['flame', 577, 380]]);
+  await showArea(page, { map: 'valley', x: 7, y: 7 });
+  await settled(page);
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expectLooks(page, [['green', 577, 380]]);
+});
+
+test.describe('with a picture that does not come', () => {
+  test.use({ allowedProblems: /picture|ERR_/, serviceWorkers: 'block' });
+
+  test('says who it is for as long as always, and the next one comes as always', async ({ page, site }) => {
+    site.stuck = /torch-guy/;
+    await open(page, site);
+    await walkThroughGrass(page, 0.1);
+    const news = page.getByRole('status');
+    await expect(news).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(news).toBeVisible();
+    await expect(news).toHaveCount(0);
+    await setLuck(page, 0);
+    await page.mouse.click(800, 384);
+    await expect(news).toBeVisible();
+  });
 });
 
 test('every creature and trainer can be made into blocks from its picture', async ({ page, site }) => {

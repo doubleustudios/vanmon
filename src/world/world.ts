@@ -72,8 +72,11 @@ export interface WorldEvents {
    * `ground` is the tile at the same place if nothing were standing in front.
    */
   onTap: (tile: Point, ground: Point) => void;
-  /** Runs before each picture is drawn, with the time since the last one. */
-  onFrame: (ms: number) => void;
+  /**
+   * Runs before each picture is drawn, with the time since the last one.
+   * Answers whether time is passing: wild creatures wait while it is not.
+   */
+  onFrame: (ms: number) => boolean;
 }
 
 /** Null when this browser cannot draw in 3D. */
@@ -183,12 +186,12 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
     const now = performance.now();
     const ms = Math.min(LONGEST_FRAME_MS, now - last);
     last = now;
-    onFrame(ms);
+    const passing = onFrame(ms);
     turnPlayer(ms);
     placeCamera(1 - Math.exp(-ms / 120));
     moveMarker(ms);
     people.move(ms, around);
-    wild.move(ms, around);
+    wild.move(passing ? ms : 0, around);
     for (const sign of signs) sign.rotation.y = around;
     if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
