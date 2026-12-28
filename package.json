@@ -1,5 +1,5 @@
 {
-  "name": "star-catcher",
+  "name": "vanmon",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -21,11 +21,12 @@
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "5.3.1",
-    "phaser": "4.3.0"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
     "happy-dom": "21.0.4",
     "sharp": "0.35.6",
     "typescript": "7.1.2",

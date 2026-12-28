@@ -58,3 +58,53 @@ export const theme = {
 } as const;
 
 export type Theme = typeof theme;
+
+/** The colours of the block world, and of the light that falls on it. */
+export const blockColors = {
+  sky: '#a9dcf5',
+  sunlight: '#fff1d6',
+  skylight: '#ffffff',
+  groundlight: '#cfe3b0',
+  /** The player, seen through whatever they are standing behind. */
+  ghost: '#ffffff',
+
+  soil: '#a9764a',
+  grass: '#8fd16a',
+  grassDark: '#7fc45c',
+  path: '#f2d9a0',
+  pathDark: '#e6c785',
+  meadow: '#5aa83c',
+  meadowDark: '#4c9632',
+  stem: '#3f8a2a',
+  blade: '#5fb540',
+  petalPink: '#ff6f91',
+  petalYellow: '#ffd84a',
+  petalWhite: '#ffffff',
+  trunk: '#7a4a23',
+  leaves: '#2f7d32',
+  leavesSunny: '#43a047',
+  water: '#4fa8e8',
+  ripple: '#bfe6ff',
+
+  plaster: '#fff3d6',
+  wood: '#8a5a2b',
+  doorknob: '#ffd84a',
+  glass: '#7fd0ff',
+  doormat: '#d98f5a',
+  doormatDark: '#c97f4c',
+  roof: '#c23f38',
+  roofLight: '#e0524a',
+  fencePost: '#c98f55',
+  fenceRail: '#d9a066',
+  floor: '#e3f4fb',
+  floorDark: '#b9dcea',
+  wall: '#3f86c6',
+  wallTop: '#9fd6f5',
+
+  kidLegs: '#2f4a7a',
+  kidShirt: '#3b8fe0',
+  kidSkin: '#ffd9b3',
+  kidCap: '#ffc83d',
+  kidEyes: '#222222',
+  kidCheeks: '#ff8fa3',
+} as const;

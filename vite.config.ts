@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [pwa({ id: gameConfig.id, title: gameConfig.title, backgroundColor: theme.colors.background })],
   build: {
     target: 'es2022',
-    // Phaser alone is larger than the usual warning limit.
-    chunkSizeWarningLimit: 2000,
+    // Three.js alone is larger than the usual warning limit.
+    chunkSizeWarningLimit: 1000,
   },
 });

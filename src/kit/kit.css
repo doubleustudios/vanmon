@@ -1,7 +1,8 @@
 @import '@fontsource-variable/fredoka/wght.css';
 
 /* Every colour, type size and time here comes from src/theme.ts. Lengths are
-   game units: 100px is 100 of the 1280 across the game, at any screen size. */
+   game units: a 16:9 window is 1280 by 720 of them, and any other has more in
+   one direction. */
 
 *,
 *::before,
@@ -36,7 +37,6 @@ body {
 .stage {
   position: fixed;
   inset: 0;
-  margin: auto;
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -77,8 +77,9 @@ body {
 
 .corner {
   position: absolute;
-  top: 24px;
-  right: 24px;
+  /* Clear of an iPad's clock and rounded corners, which are measured in real pixels. */
+  top: calc(24px + env(safe-area-inset-top, 0px) / var(--scale));
+  right: calc(24px + env(safe-area-inset-right, 0px) / var(--scale));
 }
 
 .curtain {

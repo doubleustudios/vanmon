@@ -1,8 +1,8 @@
 import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { themeToCss, toPhaserColor } from './kit/theme-css.ts';
+import { themeToCss, toColorNumber, toColorNumbers } from './kit/theme-css.ts';
 import { CREATURE_TYPES } from './logic/creatures.ts';
-import { theme } from './theme.ts';
+import { blockColors, theme } from './theme.ts';
 
 const { colors, types } = theme;
 
@@ -18,9 +18,10 @@ describe('the theme', () => {
     expect(css['--motion-press-ms']).toBe(`${theme.motion.pressMs}ms`);
   });
 
-  it('becomes the numbers Phaser uses', () => {
-    expect(toPhaserColor('#ffc53d')).toBe(0xffc53d);
-    expect(() => toPhaserColor('red')).toThrow();
+  it('becomes the numbers the block world uses', () => {
+    expect(toColorNumber('#ffc53d')).toBe(0xffc53d);
+    expect(() => toColorNumber('red')).toThrow();
+    expect(toColorNumbers(blockColors).soil).toBe(0xa9764a);
     for (const value of [...Object.values(colors), ...Object.values(types)]) expect(value).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
@@ -61,7 +62,7 @@ describe('the creature type colours', () => {
 });
 
 describe('colours and type sizes', () => {
-  const files = globSync('src/{ui,scenes,kit,logic}/**/*.{ts,css}').filter((file) => !file.endsWith('.test.ts'));
+  const files = globSync('src/{ui,world,kit,logic}/**/*.{ts,css}').filter((file) => !file.endsWith('.test.ts'));
   const patterns: [string, RegExp][] = [
     ['a hex colour', /#[0-9a-f]{3,8}\b/i],
     ['a hex number', /\b0x[0-9a-f]{6,8}\b/i],

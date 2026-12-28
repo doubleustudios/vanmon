@@ -28,8 +28,12 @@ export function applyTheme(
   for (const [name, value] of Object.entries(themeToCss(theme))) target.style.setProperty(name, value);
 }
 
-/** A theme colour, written #rrggbb, as the number Phaser wants. */
-export function toPhaserColor(hex: string): number {
+/** A theme colour, written #rrggbb, as a number: 0xrrggbb. */
+export function toColorNumber(hex: string): number {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) throw new Error(`Theme colours are written as #rrggbb, not "${hex}".`);
   return Number.parseInt(hex.slice(1), 16);
 }
+
+/** A whole list of theme colours as numbers. */
+export const toColorNumbers = <Name extends string>(colors: Readonly<Record<Name, string>>): Record<Name, number> =>
+  Object.fromEntries(Object.entries<string>(colors).map(([name, hex]) => [name, toColorNumber(hex)])) as Record<Name, number>;
