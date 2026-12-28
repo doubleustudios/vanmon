@@ -5,16 +5,19 @@ import { createKit } from './kit/kit.ts';
 import { keepOffline } from './kit/offline.ts';
 import { askToKeep } from './kit/storage.ts';
 import { createCreature, type SpeciesDef } from './logic/creatures.ts';
-import { newGame, type Position } from './logic/gameState.ts';
-import { parseMap, type GameMap, type Point } from './logic/map.ts';
+import { healAll, newGame, type Position } from './logic/gameState.ts';
+import { isBeside, parseMap, placeNpcs, type GameMap, type NpcSpot, type Point } from './logic/map.ts';
 import { progressSave } from './logic/progress.ts';
 import { pickStarters } from './logic/starters.ts';
-import { arrivalAt, startWalk, stepWalk, walkTo, type Walk } from './logic/walk.ts';
+import { trainerGreeting, TRAINERS } from './logic/trainers.ts';
+import { arrivalAt, isStanding, startWalk, stepWalk, walkTo, type Walk } from './logic/walk.ts';
 import { sounds } from './sounds.ts';
 import { theme } from './theme.ts';
 import './ui/game.css';
 import { noticeScreen } from './ui/notice-screen.ts';
+import { trainerPicture, trainerUrl } from './ui/pictures.ts';
 import { starterScreen } from './ui/starter-screen.ts';
+import { openTalk } from './ui/talk-dialog.ts';
 import { titleScreen } from './ui/title-screen.ts';
 import { walkScreen } from './ui/walk-screen.ts';
 import { words } from './ui/words.ts';
@@ -29,7 +32,7 @@ const kit = createKit({
   onPause: () => world?.pause(),
   onResume: () => world?.resume(),
 });
-const { screens, hold, speech, readAloud, save } = kit;
+const { screens, dialogs, hold, speech, readAloud, save } = kit;
 
 /** The level of the buddy you start with. */
 const BUDDY_LEVEL = 5;
@@ -39,6 +42,8 @@ let map: GameMap;
 let walk: Walk;
 /** False on the title and buddy screens, where the world is only something to look at. */
 let walking = false;
+/** Who the walk is leading to. */
+let visiting: NpcSpot | null = null;
 
 /** Null, with a message on the screen, when this browser cannot draw in 3D. */
 function openWorld(): World | null {
@@ -53,29 +58,66 @@ function openWorld(): World | null {
 
 function goTo(tile: Point): void {
   if (!walking || hold.held || screens.changing) return;
+  visiting = map.npcAt(tile.x, tile.y) ?? null;
   walk = walkTo(walk, map, tile);
   const end = walk.path.at(-1);
   if (end) world!.mark(end);
+  if (isStanding(walk)) greet();
 }
 
 function passTime(ms: number): void {
-  if (!walking || screens.changing) return;
-  const wasGoing = walk.next !== null;
+  if (!walking || screens.changing || isStanding(walk)) return;
   const step = stepWalk(walk, ms);
   walk = step.walk;
   world!.showWalk(walk);
   for (const tile of step.arrived) {
     const arrival = arrivalAt(map, tile);
     if (arrival?.kind === 'exit') return showArea({ map: arrival.to, ...arrival.at }, walk.facing);
+    if (arrival?.kind === 'home') return comeHome(tile);
   }
-  if (wasGoing && !walk.next) savePosition(here());
+  if (!isStanding(walk)) return;
+  savePosition(here());
+  greet();
+}
+
+/** Talks to whoever the walk was leading to, once beside them. */
+function greet(): void {
+  const spot = visiting;
+  visiting = null;
+  if (!spot || !isBeside(walk.at, spot)) return;
+  walk = startWalk(walk.at, { x: spot.x - walk.at.x, y: spot.y - walk.at.y });
+  world!.showWalk(walk);
+  const trainer = TRAINERS[spot.id]!;
+  const beaten = save.data.game!.npcsBeaten.includes(trainer.id);
+  openTalk({
+    dialogs,
+    title: trainer.name,
+    says: trainerGreeting(trainer, beaten),
+    picture: trainerPicture(trainer),
+    readAloud,
+    say: speech.speak,
+  });
+}
+
+/** Home at last: everyone wakes up, rested. */
+function comeHome(door: Point): void {
+  // The walk may have led further.
+  walk = startWalk(door, walk.facing);
+  world!.showWalk(walk);
+  visiting = null;
+  save.update(({ game }) => ({ game: game && { ...healAll(game), position: here() } }));
+  openTalk({ dialogs, title: words.home, says: words.healed, readAloud, say: (says) => speech.speak(`${words.home} ${says}`) });
 }
 
 /** Puts the player on a tile of an area, looking the way they were going. */
 function standIn({ map: id, ...at }: Position, facing?: Point): void {
-  map = parseMap(MAPS[id]!);
+  map = parseMap(placeNpcs(MAPS[id]!, save.data.game?.npcsBeaten ?? []));
+  visiting = null;
   walk = startWalk(at, facing);
-  world!.showArea(map);
+  world!.showArea(
+    map,
+    (map.def.npcs ?? []).map((spot) => ({ tile: spot, picture: trainerUrl(TRAINERS[spot.id]!) })),
+  );
   world!.showWalk(walk);
   world!.lookAtPlayer();
 }

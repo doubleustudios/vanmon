@@ -14,5 +14,9 @@ export const words = {
   back: 'Back',
   setOff: (name: string) => `You and ${name} are going on an adventure!`,
 
+  okay: 'Okay!',
+  home: 'Home sweet home!',
+  healed: 'Everyone feels great! 💖',
+
   youAreHere: (place: string, buddy: string) => `You are in ${place} with ${buddy}.`,
 } as const;

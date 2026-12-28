@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS, START } from '../data/maps.ts';
 import { parseMap, type Point } from './map.ts';
-import { arrivalAt, placeOf, startWalk, STEP_MS, stepWalk, type Walk, walkTo } from './walk.ts';
+import { arrivalAt, isStanding, placeOf, startWalk, STEP_MS, stepWalk, type Walk, walkTo } from './walk.ts';
 
 const town = parseMap(MAPS.town!);
 const field = parseMap({ id: 'field', name: 'Field', rows: ['....', '.T..', '....'], warps: [] });
@@ -64,6 +64,12 @@ describe('walking', () => {
     const beside = walkTo(startWalk({ x: 0, y: 0 }), field, { x: 1, y: 1 }); // a tree
     expect(beside.path.at(-1)).toEqual({ x: 1, y: 0 });
   });
+});
+
+it('is standing only when there is nowhere left to go', () => {
+  const town = parseMap(MAPS.town!);
+  const set = walkTo(startWalk(START), town, { x: START.x + 1, y: START.y });
+  expect([startWalk(START), set, stepWalk(set, STEP_MS / 2).walk, stepWalk(set, STEP_MS).walk].map(isStanding)).toEqual([true, false, false, true]);
 });
 
 describe('what a tile does', () => {

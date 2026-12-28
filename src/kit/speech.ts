@@ -5,6 +5,11 @@ export interface Speech {
   /** Reads this out, instead of anything being read already. */
   speak(text: string): void;
   stop(): void;
+  /**
+   * An iPad only speaks once something was said during a tap. Call this in the
+   * first tap of all, so that words can come later too.
+   */
+  unlock(): void;
   /** Called when speaking starts or stops. Returns the way to stop listening. */
   onChange(listener: (speaking: boolean) => void): () => void;
 }
@@ -26,6 +31,9 @@ function browserSpeech(): SpeechParts {
     Utterance: 'SpeechSynthesisUtterance' in window ? window.SpeechSynthesisUtterance : undefined,
   };
 }
+
+/** Little pictures, which a voice would read out as "sparkles" or "water wave". */
+const EMOJI = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u{FE0F}\u{200D}\u{20E3}]/gu;
 
 export function createSpeech({ engine, Utterance }: SpeechParts = browserSpeech()): Speech {
   const listeners = new Set<(speaking: boolean) => void>();
@@ -54,8 +62,9 @@ export function createSpeech({ engine, Utterance }: SpeechParts = browserSpeech(
     get speaking() {
       return current !== null;
     },
-    speak(text) {
-      if (!engine || !Utterance || !text.trim()) return;
+    speak(words) {
+      const text = words.replace(EMOJI, '').replace(/\s+/g, ' ').trim();
+      if (!engine || !Utterance || !text) return;
       try {
         if (current) engine.cancel();
         const utterance = new Utterance(text);
@@ -75,6 +84,12 @@ export function createSpeech({ engine, Utterance }: SpeechParts = browserSpeech(
       }
     },
     stop,
+    unlock() {
+      if (!engine || !Utterance || current) return;
+      const silence = new Utterance(' ');
+      silence.volume = 0;
+      engine.speak(silence);
+    },
     onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

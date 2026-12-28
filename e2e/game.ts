@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
 import type { Kit } from '../src/kit/kit.ts';
+import type { Progress } from '../src/logic/progress.ts';
 import type { GameState, Position } from '../src/logic/gameState.ts';
 
 /** What src/main.ts lets the browser tests see. */
 interface TestWindow {
   __test: {
-    kit: Kit<unknown, never>;
+    kit: Kit<Progress, never>;
     showArea(position: Position): void;
     where(): Position;
   };
@@ -21,6 +22,14 @@ export const showArea = (page: Page, position: Position) =>
 /** The game kept in the browser, or null. */
 export const savedGame = (page: Page): Promise<GameState | null> =>
   page.evaluate(() => JSON.parse(localStorage.getItem('vanmon.save') ?? '{"data":{"game":null}}').data.game);
+
+/** Leaves every creature with 1 HP, as a hard battle would. */
+export const hurtEveryone = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as TestWindow).__test.kit.save.update(({ game }) => ({
+      game: game && { ...game, party: game.party.map((creature) => ({ ...creature, hp: 1 })) },
+    })),
+  );
 
 /** Pauses the game the way a dialog does, until the function it leaves behind is called. */
 export const pause = (page: Page) =>

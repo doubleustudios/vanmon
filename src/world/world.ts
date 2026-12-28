@@ -27,6 +27,7 @@ import { buildArea, GROUND, VOXELS } from './build-area.ts';
 import { watchFinger } from './finger.ts';
 import { buildKid } from './kid.ts';
 import { blockMaterial, toGeometry, toModel } from './models.ts';
+import { createPeople, type Person } from './people.ts';
 import { buildSign, removeSign } from './sign.ts';
 
 /** How tall the player stands, in map tiles. Everything below is in map tiles too. */
@@ -51,7 +52,7 @@ const SHARPEST = 2;
 /** The block world on the screen. It draws, and leaves the rules to src/logic. */
 export interface World {
   /** Builds an area and puts it in place of the one before, with the camera back where it began. */
-  showArea(map: GameMap): void;
+  showArea(map: GameMap, people: readonly Person[]): void;
   /** Draws the player where they are on their walk. */
   showWalk(walk: Walk): void;
   /** Puts the camera on the player at once, not gliding there. */
@@ -91,6 +92,7 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
   ground.receiveShadow = true;
   scene.add(ground);
 
+  const people = createPeople(scene);
   let signs: ReturnType<typeof buildSign>[] = [];
 
   const player = createPlayer();
@@ -144,8 +146,10 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
     onTap: (x, y) => {
       const { cssWidth, cssHeight } = stage.fit;
       raycaster.setFromCamera(new Vector2((x / cssWidth) * 2 - 1, 1 - (y / cssHeight) * 2), camera);
-      const [hit] = raycaster.intersectObject(ground);
+      const [hit] = raycaster.intersectObjects([ground, ...people.groups]);
       if (!hit) return;
+      const person = people.tileOf(hit.object);
+      if (person) return onTap(person);
       // Just inside the block that was touched, so the side of a block counts as its own tile.
       const inside = hit.point.addScaledVector(raycaster.ray.direction, 0.01);
       onTap({ x: Math.floor(inside.x), y: Math.floor(inside.z) });
@@ -163,6 +167,7 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
       turnPlayer(ms);
       placeCamera(1 - Math.exp(-ms / 120));
       moveMarker(ms);
+      people.move(ms, around);
     }
     renderer.render(scene, camera);
   });
@@ -176,7 +181,7 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
   });
 
   return {
-    showArea(map) {
+    showArea(map, inIt) {
       ground.geometry.dispose();
       ground.geometry = toGeometry(buildArea(map));
       ground.geometry.translate(0, -GROUND, 0);
@@ -184,6 +189,7 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
       signs.forEach(removeSign);
       signs = (map.def.signs ?? []).map(buildSign);
       for (const sign of signs) scene.add(sign);
+      people.show(inIt);
       lightArea(sun, map);
       area = { width: map.width, height: map.height };
       around = 0;

@@ -41,6 +41,19 @@ describe('createSpeech', () => {
     expect(speech.speaking).toBe(false);
   });
 
+  it('leaves out little pictures, and says nothing when there is nothing else', () => {
+    speech.speak('Hi!  ✨ Splash 💦 with 2 friends 👩‍👧 🇳🇱!');
+    expect(engine.spoken[0]!.text).toBe('Hi! Splash with 2 friends !');
+    speech.speak('💖');
+    expect(engine.spoken).toHaveLength(1);
+  });
+
+  it('unlocks without a sound, and without seeming to speak', () => {
+    speech.unlock();
+    expect(engine.spoken).toMatchObject([{ volume: 0 }]);
+    expect(speech.speaking).toBe(false);
+  });
+
   it('stops at once', () => {
     speech.speak('Hello');
     speech.stop();

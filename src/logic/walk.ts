@@ -27,6 +27,9 @@ export const startWalk = (at: Point, facing: Point = { x: 0, y: 1 }): Walk => ({
   facing,
 });
 
+/** Whether there is nowhere left to go. */
+export const isStanding = (walk: Walk): boolean => !walk.next && walk.path.length === 0;
+
 /** Heads for a tapped tile, or the nearest one that can be walked to. A step under way is finished first. */
 export const walkTo = (walk: Walk, map: GameMap, tapped: Point): Walk => ({
   ...walk,

@@ -76,6 +76,8 @@ export function createKit<Data, Name extends string>(options: KitOptions<Data, N
   });
   const sound = createSound<Name | KitSound>({ files: options.sounds, settings: openSettings(config.id, storage) });
   onAnyPress(() => sound.play('tap'));
+  // Before the tap reaches a button, which may have something to say itself.
+  window.addEventListener('pointerup', speech.unlock, { capture: true, once: true });
   window.addEventListener('pagehide', speech.stop);
 
   corner.append(muteButton(sound));

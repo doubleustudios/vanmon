@@ -72,6 +72,9 @@ export const blockColors = {
   ghost: '#ffffff',
   /** The ring where a tap is leading. */
   marker: '#ffd84a',
+  /** Over someone who has something to say. */
+  bubble: '#ffffff',
+  bubbleDots: '#1d2b3a',
 
   soil: '#a9764a',
   grass: '#8fd16a',
