@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import type { Mesh } from 'three';
 import type { Kit } from '../src/kit/kit.ts';
 import type { Progress } from '../src/logic/progress.ts';
 import type { GameState, Position } from '../src/logic/gameState.ts';
@@ -9,6 +10,8 @@ interface TestWindow {
     kit: Kit<Progress, never>;
     showArea(position: Position): void;
     where(): Position;
+    dice: { roll: () => number };
+    loadFigure(url: string, height: number): Promise<Mesh>;
   };
 }
 
@@ -40,6 +43,22 @@ export const beat = (page: Page, id: string) =>
       })),
     id,
   );
+
+/** Makes every roll of the dice come out the same. */
+export const setLuck = (page: Page, luck: number) =>
+  page.evaluate((roll) => {
+    (window as unknown as TestWindow).__test.dice.roll = () => roll;
+  }, luck);
+
+/** Makes a picture into blocks, and measures the figure in map tiles. */
+export const figureSize = (page: Page, picture: string) =>
+  page.evaluate(async (url) => {
+    const { geometry } = await (window as unknown as TestWindow).__test.loadFigure(url, 1);
+    const { min, max } = geometry.boundingBox!;
+    const { array, count } = geometry.getAttribute('color')!;
+    const colors = new Set(Array.from({ length: count }, (_, i) => [0, 1, 2].map((part) => array[i * 3 + part]!.toFixed(2)).join()));
+    return { sides: geometry.index!.count / 6, height: max.y - min.y, bottom: min.y, colors: colors.size };
+  }, picture);
 
 /** Pauses the game the way a dialog does, until the function it leaves behind is called. */
 export const pause = (page: Page) =>
@@ -79,6 +98,8 @@ const LOOKS = {
   /** Something pale seen through the roof. */
   ghost: ([r, g, b]: Rgb) => r > 200 && g > 120 && g < 200 && b > 120,
   cream: ([r, g, b]: Rgb) => r > 240 && g > 235 && b > 200,
+  /** The red and yellow of Torch Guy. */
+  flame: ([r, g, b]: Rgb) => r > 170 && b < 100 && r > g,
   ice: ([r, g, b]: Rgb) => r > 120 && b > 210 && b > r + 30 && g > 180,
 };
 type Look = keyof typeof LOOKS;

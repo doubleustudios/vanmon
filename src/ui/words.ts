@@ -18,5 +18,7 @@ export const words = {
   home: 'Home sweet home!',
   healed: 'Everyone feels great! 💖',
 
+  wildPeeks: (name: string) => `Look! A wild ${name}!`,
+
   youAreHere: (place: string, buddy: string) => `You are in ${place} with ${buddy}.`,
 } as const;

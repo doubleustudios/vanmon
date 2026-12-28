@@ -93,3 +93,11 @@ export function arrivalAt(map: GameMap, { x, y }: Point): Arrival | null {
   if (home && home.x === x && home.y === y) return { kind: 'home' };
   return map.tileAt(x, y) === 'tallGrass' ? { kind: 'tallGrass' } : null;
 }
+
+/** Where a wild creature peeks out: beside the walker, in the grass if it can, and in front rather than behind. */
+export function peekSpot(map: GameMap, { at, facing }: Walk): Point {
+  const { x, y } = facing;
+  const ways = [facing, { x: -y, y: x }, { x: y, y: -x }, { x: -x, y: -y }];
+  const open = ways.map((way) => ({ x: at.x + way.x, y: at.y + way.y })).filter((tile) => map.isWalkable(tile.x, tile.y));
+  return open.find((tile) => map.tileAt(tile.x, tile.y) === 'tallGrass') ?? open[0] ?? at;
+}

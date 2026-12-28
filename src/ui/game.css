@@ -63,13 +63,16 @@
   background: var(--color-panel);
 }
 
-.walk-screen .not-kept {
+.walk-bottom {
   position: absolute;
-  bottom: 24px;
-  left: 50%;
-  width: max-content;
+  right: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px) / var(--scale));
+  left: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
   text-align: center;
-  transform: translateX(-50%);
 }
 
 /* Fills up from the left while it is held. */
@@ -140,10 +143,13 @@
 
 /* Who is with you and where you are, while walking */
 
-.place-card {
+.walk-screen > .place-card {
   position: absolute;
   top: calc(24px + env(safe-area-inset-top, 0px) / var(--scale));
   left: calc(24px + env(safe-area-inset-left, 0px) / var(--scale));
+}
+
+.place-card {
   display: flex;
   align-items: center;
   gap: 20px;

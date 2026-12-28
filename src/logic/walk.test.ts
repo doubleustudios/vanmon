@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS, START } from '../data/maps.ts';
 import { parseMap, type Point } from './map.ts';
-import { arrivalAt, isStanding, placeOf, startWalk, STEP_MS, stepWalk, tapTarget, type Walk, walkTo } from './walk.ts';
+import { arrivalAt, isStanding, peekSpot, placeOf, startWalk, STEP_MS, stepWalk, tapTarget, type Walk, walkTo } from './walk.ts';
 
 const town = parseMap(MAPS.town!);
 const field = parseMap({ id: 'field', name: 'Field', rows: ['....', '.T..', '....'], warps: [] });
@@ -83,6 +83,31 @@ describe('tapTarget', () => {
   it('never leaves when a trainer is tapped', () => {
     const map = parseMap({ ...MAPS.pond!, npcs: [{ id: 'gold-kid', ...open }] });
     expect(tapTarget(map, open, exit)).toEqual(open);
+  });
+});
+
+describe('peekSpot', () => {
+  const field = parseMap({
+    id: 'field',
+    name: 'Field',
+    rows: ['TTTTT', 'T""".', 'T".".', 'TTTTT'],
+    warps: [],
+    npcs: [{ id: 'gold-kid', x: 2, y: 2 }],
+  });
+  const up = { x: 0, y: -1 };
+  const right = { x: 1, y: 0 };
+  it('is in front when there is grass there', () => {
+    expect(peekSpot(field, startWalk({ x: 1, y: 1 }, right))).toEqual({ x: 2, y: 1 });
+  });
+  it('is to the side when there is not', () => {
+    expect(peekSpot(field, startWalk({ x: 2, y: 1 }, up))).toEqual({ x: 3, y: 1 });
+  });
+  it('is grass to the side before open ground in front', () => {
+    expect(peekSpot(field, startWalk({ x: 3, y: 2 }, right))).toEqual({ x: 3, y: 1 });
+  });
+  it('is open ground when there is no other grass', () => {
+    const patch = parseMap({ id: 'patch', name: 'Patch', rows: ['TTT', 'T"T', 'T.T'], warps: [] });
+    expect(peekSpot(patch, startWalk({ x: 1, y: 1 }, up))).toEqual({ x: 1, y: 2 });
   });
 });
 

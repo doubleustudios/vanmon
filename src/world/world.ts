@@ -28,6 +28,7 @@ import { buildArea, GROUND, VOXELS } from './build-area.ts';
 import { watchFinger } from './finger.ts';
 import { buildKid } from './kid.ts';
 import { blockMaterial, toGeometry, toModel } from './models.ts';
+import { createPeek } from './peek.ts';
 import { createPeople, type Person } from './people.ts';
 import { buildSign, removeSign } from './sign.ts';
 
@@ -58,6 +59,8 @@ export interface World {
   showWalk(walk: Walk): void;
   /** Puts the camera on the player at once, and turns the player, with no gliding. */
   lookAtPlayer(): void;
+  /** A wild creature peeks out on a tile, and hops away from `from`. Resolves when it has gone. */
+  peek(tile: Point, from: Point, picture: string): Promise<void>;
   /** Shows where a tap is leading. */
   mark(tile: Point): void;
 }
@@ -103,6 +106,7 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
   scene.add(land);
 
   const people = createPeople(scene);
+  const wild = createPeek(scene);
   let signs: ReturnType<typeof buildSign>[] = [];
 
   const player = createPlayer();
@@ -179,6 +183,7 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
     placeCamera(1 - Math.exp(-ms / 120));
     moveMarker(ms);
     people.move(ms, around);
+    wild.move(ms, around);
     for (const sign of signs) sign.rotation.y = around;
     renderer.render(scene, camera);
   });
@@ -201,6 +206,7 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
       signs = (map.def.signs ?? []).map((sign) => buildSign(sign, map));
       for (const sign of signs) scene.add(sign);
       people.show(inIt);
+      wild.clear();
       lightArea(sun, map);
       area = { width: map.width, height: map.height };
       around = 0;
@@ -215,6 +221,7 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
       player.rotation.y = facing;
       placeCamera(1);
     },
+    peek: wild.show,
     mark(tile) {
       standOn(marker, tile, 0.03);
       markerMs = 0;

@@ -1,27 +1,29 @@
 import { CREATURES } from './data/creatures.ts';
-import { MAPS, START } from './data/maps.ts';
+import { AREAS, MAPS, START } from './data/maps.ts';
 import { gameConfig } from './game.config.ts';
 import { createKit } from './kit/kit.ts';
 import { keepOffline } from './kit/offline.ts';
 import { text } from './kit/parts.ts';
 import { askToKeep } from './kit/storage.ts';
 import { createCreature, type SpeciesDef } from './logic/creatures.ts';
-import { healAll, newGame, type Position } from './logic/gameState.ts';
+import { rollEncounter, speciesForArea } from './logic/encounters.ts';
+import { healAll, markSeen, newGame, type Position } from './logic/gameState.ts';
 import { isBeside, parseMap, placeNpcs, type GameMap, type NpcSpot, type Point } from './logic/map.ts';
 import { progressSave } from './logic/progress.ts';
 import { pickStarters } from './logic/starters.ts';
 import { trainerGreeting, TRAINERS } from './logic/trainers.ts';
-import { arrivalAt, isStanding, startWalk, stepWalk, tapTarget, walkTo, type Walk } from './logic/walk.ts';
+import { arrivalAt, isStanding, peekSpot, startWalk, stepWalk, tapTarget, walkTo, type Walk } from './logic/walk.ts';
 import { sounds } from './sounds.ts';
 import { theme } from './theme.ts';
 import './ui/game.css';
 import { noticeScreen } from './ui/notice-screen.ts';
-import { trainerPicture, trainerUrl } from './ui/pictures.ts';
+import { creatureUrl, trainerPicture, trainerUrl } from './ui/pictures.ts';
 import { starterScreen } from './ui/starter-screen.ts';
 import { openTalk } from './ui/talk-dialog.ts';
 import { titleScreen } from './ui/title-screen.ts';
-import { walkScreen } from './ui/walk-screen.ts';
+import { walkScreen, wildCard, type WalkScreen } from './ui/walk-screen.ts';
 import { words } from './ui/words.ts';
+import { loadFigure } from './world/figure.ts';
 import { createWorld, openRenderer } from './world/world.ts';
 
 const kit = createKit({
@@ -45,6 +47,14 @@ let walk: Walk;
 let walking = false;
 /** Who the walk is leading to. */
 let visiting: NpcSpot | null = null;
+/** Steps through tall grass since a wild creature was met. Not saved, so 0 after a reload. */
+let stepsSinceWild = 0;
+let peeking = false;
+let view: WalkScreen | null = null;
+/** The luck of the game. The browser tests bring their own. */
+const dice = { roll: Math.random };
+
+const speciesById = (id: string): SpeciesDef => CREATURES.species.find((species) => species.id === id)!;
 
 const renderer = openRenderer();
 const world = renderer && createWorld(renderer, kit.stage, { onTap: goTo, onFrame: passTime });
@@ -76,6 +86,7 @@ function passTime(ms: number): void {
     const arrival = arrivalAt(map, tile);
     if (arrival?.kind === 'exit') return showArea({ map: arrival.to, ...arrival.at }, walk.facing);
     if (arrival?.kind === 'home') return comeHome(tile);
+    if (arrival?.kind === 'tallGrass' && wakesWild(tile)) return;
   }
   if (!isStanding(walk)) return;
   savePosition(here());
@@ -99,6 +110,39 @@ function greet(): void {
     readAloud,
     say: speech.speak,
   });
+}
+
+/** Whether a step through the grass wakes a wild creature. The walk ends there, to look at it. */
+function wakesWild(tile: Point): boolean {
+  const area = AREAS[map.def.id];
+  if (!area || peeking) return false;
+  const met = rollEncounter(area, speciesForArea(CREATURES, map.def.id), () => dice.roll(), stepsSinceWild);
+  stepsSinceWild += 1;
+  if (!met) return false;
+  stepsSinceWild = 0;
+  walk = startWalk(tile, walk.facing);
+  world!.showWalk(walk);
+  visiting = null;
+  save.update(({ game }) => ({ game: game && { ...markSeen(game, met.speciesId), position: here() } }));
+  showKept();
+  void showWild(speciesById(met.speciesId));
+  return true;
+}
+
+/** A wild creature looks out of the grass for a moment. Walking on is fine. */
+async function showWild(creature: SpeciesDef): Promise<void> {
+  peeking = true;
+  const card = wildCard(creature, readAloud);
+  view!.tell(card);
+  speech.speak(words.wildPeeks(creature.name));
+  try {
+    await world!.peek(peekSpot(map, walk), walk.at, creatureUrl(creature));
+  } catch (error) {
+    console.error(`No picture of ${creature.name}:`, error);
+  } finally {
+    card.remove();
+    peeking = false;
+  }
 }
 
 /** Home at last: everyone wakes up, rested. */
@@ -198,14 +242,15 @@ function showArea(position: Position, facing?: Point, onShown?: () => void): voi
   const started = screens.show(() => {
     walking = true;
     standIn(position, facing);
-    const buddy = CREATURES.species.find(({ id }) => id === save.data.game!.party[0]!.speciesId)!;
-    return walkScreen({
+    const buddy = speciesById(save.data.game!.party[0]!.speciesId);
+    view = walkScreen({
       buddy,
       place: map.def,
       note: notKept,
       readAloud: (says) => readAloud(() => withNote(says())),
       onShown,
     });
+    return view;
   });
   // At once, because the game may be closed before the fade is over.
   if (started) savePosition(position);
@@ -221,5 +266,5 @@ keepOffline();
 
 // Lets the browser tests in e2e/ look inside. Left out of the real build.
 if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
-  Object.assign(window, { __test: { kit, showArea, where: here } });
+  Object.assign(window, { __test: { kit, world, dice, loadFigure, showArea, where: here } });
 }
