@@ -140,7 +140,13 @@ test.describe('on a sharp screen', () => {
       window.requestAnimationFrame = (next) => window.setTimeout(() => draw(next), 40);
     });
     // Standing still says nothing about how smooth walking is.
-    await page.waitForTimeout(5000);
+    // Long enough, and with enough pictures, for it to be judged if it were.
+    await page.evaluate(async () => {
+      const start = performance.now();
+      for (let count = 0; count < 45 || performance.now() - start < 5000; count += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    });
     expect(await width()).toBe(2 * 1024);
     let taps = 0;
     await expect

@@ -46,6 +46,12 @@ describe('sharpness', () => {
     }
   });
 
+  it('goes down one step for one busy spell', () => {
+    const sharpness = createSharpness();
+    expect(play(5, () => 25, sharpness)).toEqual([2, 1.5]);
+    expect(play(20, () => SMOOTH, sharpness)).toEqual([1.5]);
+  });
+
   it('never goes back up, so the picture does not keep changing', () => {
     const sharpness = createSharpness();
     play(20, (now) => (now > 1.5 ? 25 : SMOOTH), sharpness);
