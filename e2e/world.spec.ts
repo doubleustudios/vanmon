@@ -110,16 +110,20 @@ test('shadows go along, and are not drawn again when nobody moves', async ({ pag
       return drawn.triangles / 4;
     });
   await open(page, site);
-  // Straight down, so the player faces the camera at the end.
   await page.mouse.click(512, 560);
   const walking = await triangles();
   await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 7, y: 8 });
   await expectLooks(page, [['shadow', 548, 365]]);
-
-  // Without shadows, and without the underside of the ground.
-  await expect.poll(triangles).toBeLessThan(110_000);
   expect(walking).toBeGreaterThan(150_000);
   expect(walking).toBeLessThan(220_000);
+
+  // To the right and then down, so the player has to turn to the camera at the end.
+  await showArea(page, { map: 'town', x: 7, y: 5 });
+  await settled(page);
+  await page.mouse.click(720, 480);
+  await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 10, y: 7 });
+  // Without shadows, and without the underside of the ground.
+  await expect.poll(triangles, { timeout: 5000 }).toBeLessThan(110_000);
 });
 
 test('counts the pictures for grown-ups who ask for it', async ({ page, site }) => {

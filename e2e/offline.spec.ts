@@ -20,7 +20,16 @@ test('starts with no network after its first run, with everyone in their place',
   expect(await ready(page)).toBe(1);
 
   await site.stop();
+  // Only what the game itself has kept is left, as on a plane the next day.
+  await (await page.context().newCDPSession(page)).send('Network.clearBrowserCache');
   await openTitle(page, site);
+  const pictures = [...globSync('creatures/*', { cwd: 'public' }), ...globSync('trainers/*', { cwd: 'public' })];
+  expect(pictures.length).toBeGreaterThanOrEqual(38);
+  const missing = await page.evaluate(async (files) => {
+    const found = await Promise.all(files.map((file) => fetch(file).then(({ ok }) => ok, () => false)));
+    return files.filter((_file, i) => !found[i]);
+  }, pictures);
+  expect(missing).toEqual([]);
   await named(page, words.play).click();
   await expect(page.getByText('Home Town')).toBeVisible();
   // The Gold Kid, made from his picture.
