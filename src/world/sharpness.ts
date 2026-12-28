@@ -13,36 +13,28 @@ const HICCUPS = 3;
 /** Slow this many times in a row is no accident. One busy moment can spoil two. */
 const TIMES = 3;
 
-/** An iPad that saves power shows 30 pictures a second, whatever they cost to draw. */
-const savesPower = (ms: number) => Math.abs(ms - 1000 / 30) < 1;
-
 export interface Sharpness {
   readonly now: number;
   /** Tells how long a picture took, in ms. Only for pictures that cost about the same, or it cannot judge. */
   drew(ms: number): void;
 }
 
-/** It only ever goes down, so the picture does not keep changing, unless that turns out to be of no use. */
+/**
+ * It only ever goes down, so the picture does not keep changing. An iPad that saves
+ * power ends at the least: it never shows more than 30 pictures a second, but
+ * drawing less saves power too.
+ */
 export function createSharpness(): Sharpness {
   let step = 0;
   let waits: number[] = [];
   let watched = 0;
   let slow = 0;
-  /** Whether 30 a second was all there was at full sharpness, and then also at the least. */
-  let steadyAtFull = false;
-  let savingPower = false;
 
   const judge = (ms: number) => {
-    savingPower &&= savesPower(ms);
-    slow = ms > SMOOTH_MS && !savingPower ? slow + 1 : 0;
-    if (slow < TIMES) return;
+    slow = ms > SMOOTH_MS ? slow + 1 : 0;
+    if (slow < TIMES || step === STEPS.length - 1) return;
     slow = 0;
-    if (step === 0) steadyAtFull = savesPower(ms);
-    if (step < STEPS.length - 1) step += 1;
-    else if (steadyAtFull && savesPower(ms)) {
-      savingPower = true;
-      step = 0;
-    }
+    step += 1;
   };
 
   return {

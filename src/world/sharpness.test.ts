@@ -46,19 +46,15 @@ describe('sharpness', () => {
     }
   });
 
-  it('goes back to full, and stays there, on an iPad that saves power', () => {
+  it('never goes back up, so the picture does not keep changing', () => {
     const sharpness = createSharpness();
-    expect(play(20, () => 1000 / 30, sharpness)).toEqual([2, 1.5, 1.25, 1, 2]);
-    expect(play(60, () => 1000 / 30, sharpness)).toEqual([2]);
+    play(20, (now) => (now > 1.5 ? 25 : SMOOTH), sharpness);
+    expect(play(60, () => SMOOTH, sharpness)).toEqual([1.5]);
+    // An iPad that saves power.
+    expect(play(60, () => 1000 / 30)).toEqual([2, 1.5, 1.25, 1]);
   });
 
-  it('can still go down once an iPad no longer saves power', () => {
-    const sharpness = createSharpness();
-    play(20, () => 1000 / 30, sharpness);
-    expect(play(20, (now) => (now > 1.5 ? 25 : SMOOTH), sharpness)).toEqual([2, 1.5]);
-  });
-
-  it('stays at the least in an area that is heavier still', () => {
+  it('goes down further in an area that is heavier', () => {
     const sharpness = createSharpness();
     expect(play(20, (now) => 10 + 6 * now, sharpness)).toEqual([2, 1.5]);
     expect(play(60, (now) => 14 + 7 * now, sharpness)).toEqual([1.5, 1.25, 1]);
