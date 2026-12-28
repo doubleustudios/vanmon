@@ -1,56 +1,43 @@
 import type { Page } from '@playwright/test';
-import { gameConfig } from '../src/game.config.ts';
-import { RULES } from '../src/logic/catch.ts';
-import type { Progress } from '../src/logic/progress.ts';
-import type { PlayScene } from '../src/scenes/play-scene.ts';
-import { theme } from '../src/theme.ts';
-import { words } from '../src/ui/words.ts';
+import type { Kit } from '../src/kit/kit.ts';
+import type { Point } from '../src/logic/map.ts';
 
-/**
- * What the browser tests need to know about this game. A new game changes this
- * file and play.spec.ts; the other tests are about the shared parts and stay
- * as they are.
- */
-export const game = {
-  ...gameConfig,
-  /** A score that wins, and one that does not. */
-  winningScore: RULES.goal + 1,
-  losingScore: RULES.goal - 2,
-  /** Words on the title screen that the test of new versions can change. */
-  titleWords: words.howToPlay,
-  /** What the end screen says about a score. */
-  scoreWords: (score: number) => words.caught(score),
-  /** Part of the player drawn in the primary colour, from the player's middle. */
-  primarySpot: { x: 0, y: RULES.player.y + 20 },
-  /** What the save holds after one round. */
-  saved: (score: number): Progress => ({ bestScore: score, roundsPlayed: 1 }),
-  primary: theme.colors.primary,
-} as const;
-
+/** What src/main.ts lets the browser tests see. */
 interface TestWindow {
   __test: {
-    game: { scene: { getScene(name: string): PlayScene; isPaused(name: string): boolean } };
+    kit: Kit<unknown, never>;
+    showArea(id: string, at: Point): void;
+    where(): Point & { map: string };
   };
 }
 
-/** The round being played, straight from the scene. */
-export const round = (page: Page) =>
-  page.evaluate(() => (window as unknown as TestWindow).__test.game.scene.getScene('play').round);
+/** The area and tile the player is on. */
+export const where = (page: Page) => page.evaluate(() => (window as unknown as TestWindow).__test.where());
 
-export const isPaused = (page: Page) =>
-  page.evaluate(() => (window as unknown as TestWindow).__test.game.scene.isPaused('play'));
+/** Fades to an area, as an exit does. */
+export const showArea = (page: Page, id: string, at: Point) =>
+  page.evaluate(([area, tile]) => (window as unknown as TestWindow).__test.showArea(area, tile), [id, at] as const);
 
-/** Skips to the last moment of the round, with this score. */
-export const finishRound = (page: Page, score: number) =>
-  page.evaluate((points) => {
-    const scene = (window as unknown as TestWindow).__test.game.scene.getScene('play');
-    scene.round = { ...scene.round, score: points, timeLeftMs: 60, stars: [] };
-  }, score);
+/** Pauses the game the way a dialog does, until the function it leaves behind is called. */
+export const pause = (page: Page) =>
+  page.evaluate(() => Object.assign(window, { letGo: (window as unknown as TestWindow).__test.kit.hold.take() }));
+export const carryOn = (page: Page) => page.evaluate(() => (window as unknown as { letGo(): void }).letGo());
 
-/** Puts the player one moment away from the first point. */
-export const earnPoint = (page: Page) =>
-  page.evaluate(() => {
-    const scene = (window as unknown as TestWindow).__test.game.scene.getScene('play');
-    const star = { id: 10_000 + scene.round.nextId, x: scene.round.playerX, y: 500, speed: 300 };
-    scene.round = { ...scene.round, score: 0, stars: [star], nextStarMs: 60_000 };
-  });
+/** The colours at some places on the screen, each as [red, green, blue]. */
+export async function colorsAt(page: Page, places: readonly (readonly [x: number, y: number])[]): Promise<number[][]> {
+  const picture = (await page.screenshot({ scale: 'css' })).toString('base64');
+  return page.evaluate(
+    async ([data, spots]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return spots.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+    },
+    [picture, places] as const,
+  );
+}

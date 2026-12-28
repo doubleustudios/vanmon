@@ -52,6 +52,22 @@ describe('meshVoxels', () => {
     expect(faces(black)).toBe(6);
   });
 
+  it('cuts a square so that one dark corner stays in its own triangle', () => {
+    // A block at one corner of a floor tile, tried at each corner in turn.
+    for (const [bx, bz] of [[0, 0], [2, 0], [0, 2], [2, 2]] as const) {
+      const g = new VoxelGrid(3, 2, 3);
+      g.box(0, 0, 0, 2, 0, 2, 0xffffff);
+      g.set(bx, 1, bz, 0xffffff);
+      const { positions: p, normals: n, colors, indices } = meshVoxels(g);
+      const isMiddleTop = (i: number) =>
+        n[i * 3 + 1] === 1 && p[i * 3 + 1] === 1 && [1, 2].includes(p[i * 3]!) && [1, 2].includes(p[i * 3 + 2]!);
+      const triangles = Array.from({ length: indices.length / 3 }, (_, t) => indices.slice(t * 3, t * 3 + 3));
+      const middle = triangles.filter((corners) => corners.every(isMiddleTop));
+      expect(middle).toHaveLength(2);
+      expect(middle.filter((corners) => corners.some((i) => colors[i * 3]! < 1))).toHaveLength(1);
+    }
+  });
+
   it('gives colors in the linear form the screen code expects', () => {
     const g = new VoxelGrid(1, 1, 1);
     g.set(0, 0, 0, 0x80ff00);

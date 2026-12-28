@@ -4,7 +4,7 @@ import type { MoveType } from './logic/creatures.ts';
  * Every colour, type size, corner and motion time in the game.
  *
  * CSS reads these as custom properties (--color-ink, --font-size-body,
- * --motion-screen-ms); Phaser scenes import this object. Restyling a game
+ * --motion-screen-ms). The block world's colours are below. Restyling a game
  * means editing this file and nothing else.
  */
 export const theme = {

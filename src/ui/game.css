@@ -1,0 +1,13 @@
+/* This game's own screens. Shared parts are styled in src/kit/kit.css, and
+   colours and type sizes come from src/theme.ts. */
+
+.notice-screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+}
+
+.notice-screen .panel {
+  max-width: 800px;
+}

@@ -3,8 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize } from 'node:path';
-import { words } from '../src/ui/words.ts';
-import { isPaused } from './game.ts';
+import { where } from './game.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -64,7 +63,9 @@ export class Site {
   }
 }
 
-export const test = base.extend<{ site: Site; problems: string[] }>({
+export const test = base.extend<{ site: Site; problems: string[]; allowedProblems: RegExp | null }>({
+  /** What a test makes the page complain about on purpose. */
+  allowedProblems: [null, { option: true }],
   site: async ({}, use) => {
     const site = new Site();
     // The build with the window.__test hook, at an address like GitHub Pages.
@@ -75,7 +76,7 @@ export const test = base.extend<{ site: Site; problems: string[] }>({
   },
   /** Everything the page complained about. Any test fails if it is not empty. */
   problems: [
-    async ({ page }, use) => {
+    async ({ page, allowedProblems }, use) => {
       const problems: string[] = [];
       page.on('console', (message) => {
         if (message.type() === 'error') problems.push(message.text());
@@ -85,7 +86,7 @@ export const test = base.extend<{ site: Site; problems: string[] }>({
         if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
       });
       await use(problems);
-      expect(problems).toEqual([]);
+      expect(problems.filter((problem) => !allowedProblems?.test(problem))).toEqual([]);
     },
     { auto: true },
   ],
@@ -96,10 +97,9 @@ export const named = (page: Page, name: string) => page.getByRole('button', { na
 /** Waits until the screen has finished fading in. */
 export const settled = (page: Page) => expect(page.locator('.curtain')).not.toHaveClass(/is-moving/);
 
-export async function openAndPlay(page: Page, site: Site): Promise<void> {
+/** Opens the game and waits until the player is standing in Home Town. */
+export async function open(page: Page, site: Site): Promise<void> {
   await page.goto(site.url('my-game'));
-  await named(page, words.play).click();
-  await expect(named(page, words.pause)).toBeVisible();
+  await expect.poll(() => where(page)).toEqual({ map: 'town', x: 7, y: 5 });
   await settled(page);
-  await expect.poll(() => isPaused(page)).toBe(false);
 }

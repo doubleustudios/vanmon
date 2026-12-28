@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../data/maps.ts';
+import { toColorNumber } from '../kit/theme-css.ts';
 import { parseMap } from '../logic/map.ts';
+import { blockColors } from '../theme.ts';
 import { buildArea, GROUND, VOXELS } from './build-area.ts';
 
 const WALL_TOP = 10;
@@ -41,7 +43,17 @@ describe.each(Object.values(MAPS))('buildArea: $name', (def) => {
   it('puts something in the way wherever they cannot, and sinks water below the ground', () => {
     const shut = tiles.filter(({ x, y }) => !map.isWalkable(x, y));
     const water = (tile: Tile) => !blocked(tile, -1, 20) && middle(tile, -2);
-    expect(wrong(shut, (tile) => (tile.kind === 'water' ? water(tile) : blocked(tile, 2, 8)))).toEqual([]);
+    // Fences are low; everything else reaches the ground and stands taller than the player.
+    const solid = (tile: Tile) => blocked(tile, 0, 1) && blocked(tile, 2, 8) && (tile.kind === 'fence' || blocked(tile, 9, 10));
+    expect(wrong(shut, (tile) => (tile.kind === 'water' ? water(tile) : solid(tile)))).toEqual([]);
+  });
+
+  it('shows a door at the back of every doorway, and wall above it', () => {
+    const doors = tiles.filter(({ kind }) => kind === 'door');
+    const door = ({ x, y }: Tile) => area.get(x * VOXELS + 4, GROUND + 3, y * VOXELS - 1);
+    const wall = ({ x, y }: Tile) => area.get(x * VOXELS + 4, GROUND + WALL_TOP, y * VOXELS + 4);
+    expect(wrong(doors, (tile) => door(tile) === toColorNumber(blockColors.wood))).toEqual([]);
+    expect(wrong(doors, (tile) => wall(tile) === toColorNumber(blockColors.plaster))).toEqual([]);
   });
 
   it('puts a roof on every building, doors included, and on nothing else', () => {

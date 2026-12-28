@@ -2,7 +2,7 @@
 
 Walk through a world of blocks and meet the creatures our kids drew.
 
-Made from the W Studios game starter with [Phaser 4.3](https://phaser.io), TypeScript and Vite.
+Made from the W Studios game starter with [Three.js](https://threejs.org), TypeScript and Vite.
 
 ## Play it here
 
@@ -35,6 +35,6 @@ While `npm run dev` is running, `/showcase.html` shows every button, panel and i
 
 ## Credits
 
-- [Phaser](https://github.com/phaserjs/phaser), MIT licence
+- [Three.js](https://github.com/mrdoob/three.js), MIT licence
 - [Fredoka](https://github.com/hafontia/Fredoka-One) typeface, SIL Open Font License 1.1
 - Sounds: see `src/assets/sounds/SOURCES.md`

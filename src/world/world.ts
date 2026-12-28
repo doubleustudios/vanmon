@@ -7,9 +7,11 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  NotEqualStencilFunc,
   type Object3D,
   PerspectiveCamera,
   Raycaster,
+  ReplaceStencilOp,
   RingGeometry,
   Scene,
   Vector2,
@@ -56,7 +58,7 @@ export interface World {
   lookAtPlayer(): void;
   /** Shows where a tap is leading. */
   mark(tile: Point): void;
-  /** Stops moving and drawing. The last picture stays on the screen. */
+  /** Holds everything still. It is still drawn, so a change of size or area shows. */
   pause(): void;
   resume(): void;
 }
@@ -71,7 +73,7 @@ export interface WorldEvents {
 const standOn = (object: Object3D, { x, y }: Point, height = 0) => object.position.set(x + 0.5, height, y + 0.5);
 
 export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): World {
-  const renderer = new WebGLRenderer({ antialias: true });
+  const renderer = new WebGLRenderer({ antialias: true, stencil: true });
   renderer.shadowMap.enabled = true;
   stage.canvasHost.append(renderer.domElement);
 
@@ -150,24 +152,20 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
     },
   });
 
-  const draw = () => renderer.render(scene, camera);
-  let running = false;
-  let last = 0;
-  const setRunning = (run: boolean) => {
-    running = run;
-    last = performance.now();
-    renderer.setAnimationLoop(run ? frame : null);
-  };
-  const frame = () => {
+  let paused = false;
+  let last = performance.now();
+  renderer.setAnimationLoop(() => {
     const now = performance.now();
     const ms = Math.min(LONGEST_FRAME_MS, now - last);
     last = now;
-    onFrame(ms);
-    turnPlayer(ms);
-    placeCamera(1 - Math.exp(-ms / 120));
-    moveMarker(ms);
-    draw();
-  };
+    if (!paused) {
+      onFrame(ms);
+      turnPlayer(ms);
+      placeCamera(1 - Math.exp(-ms / 120));
+      moveMarker(ms);
+    }
+    renderer.render(scene, camera);
+  });
 
   stage.onFit(({ cssWidth, cssHeight, pixelRatio }) => {
     renderer.setPixelRatio(Math.min(pixelRatio, SHARPEST));
@@ -175,10 +173,7 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
     renderer.setSize(cssWidth, cssHeight, false);
     camera.aspect = cssWidth / cssHeight;
     camera.updateProjectionMatrix();
-    // A new size empties the canvas, and a paused world has nothing else to fill it.
-    if (!running) draw();
   });
-  setRunning(true);
 
   return {
     showArea(map) {
@@ -204,8 +199,12 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
       standOn(marker, tile, 0.03);
       markerMs = 0;
     },
-    pause: () => setRunning(false),
-    resume: () => setRunning(true),
+    pause: () => {
+      paused = true;
+    },
+    resume: () => {
+      paused = false;
+    },
   };
 }
 
@@ -240,6 +239,11 @@ function createPlayer(): Mesh {
       opacity: 0.45,
       depthFunc: GreaterDepth,
       depthWrite: false,
+      // Marks what it has painted, so an arm in front of the body is not painted twice.
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: NotEqualStencilFunc,
+      stencilZPass: ReplaceStencilOp,
     }),
   );
   ghost.renderOrder = 1;
