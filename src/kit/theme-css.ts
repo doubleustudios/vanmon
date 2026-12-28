@@ -3,7 +3,7 @@ type ThemeValue = string | number | { readonly [key: string]: ThemeValue };
 const kebab = (name: string) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
 /** Group names are singular in CSS: colors.ink becomes --color-ink. */
-const GROUPS: Record<string, string> = { colors: 'color', sizes: 'size' };
+const GROUPS: Record<string, string> = { colors: 'color', sizes: 'size', types: 'type' };
 
 /** Turns the theme into CSS custom properties, e.g. { '--font-size-body': '32px' }. */
 export function themeToCss(theme: { readonly [key: string]: ThemeValue }): Record<string, string> {

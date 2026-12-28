@@ -7,7 +7,7 @@ A kids' game built with Phaser 4.3, TypeScript (strict) and Vite. It is for chil
 | Folder | Holds | Rules |
 | --- | --- | --- |
 | `src/game.config.ts` | The game's id, title and size | Everything that needs the name or save key reads it from here |
-| `src/theme.ts` | Every colour, type size, corner and motion time | Nothing in `src/ui`, `src/scenes` or `src/kit` writes its own. Add a scene's colours, such as snow, to `colors`. A test checks |
+| `src/theme.ts` | Every colour, type size, corner and motion time | Nothing in `src/ui`, `src/scenes`, `src/kit` or `src/logic` writes its own. Add a scene's colours, such as snow, to `colors`. A test checks, and takes any `0x` number of 6 to 8 digits for a colour |
 | `src/logic` | The rules of the game | Pure functions with unit tests. No Phaser, no page, no clock, no `Math.random` (use a seed and `nextRandom`) |
 | `src/scenes` | Phaser scenes | Thin: read input, call the rules, draw the result, report events. No words, no buttons |
 | `src/ui` | This game's screens | HTML made from kit parts. Every word on screen is in `src/ui/words.ts` |
