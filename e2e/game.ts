@@ -31,6 +31,16 @@ export const hurtEveryone = (page: Page) =>
     })),
   );
 
+/** Remembers a trainer as beaten, as winning against them will. */
+export const beat = (page: Page, id: string) =>
+  page.evaluate(
+    (trainer) =>
+      (window as unknown as TestWindow).__test.kit.save.update(({ game }) => ({
+        game: game && { ...game, npcsBeaten: [...game.npcsBeaten, trainer] },
+      })),
+    id,
+  );
+
 /** Pauses the game the way a dialog does, until the function it leaves behind is called. */
 export const pause = (page: Page) =>
   page.evaluate(() => Object.assign(window, { letGo: (window as unknown as TestWindow).__test.kit.hold.take() }));

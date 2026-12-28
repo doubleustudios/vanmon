@@ -8,21 +8,23 @@ export function openTalk(options: {
   /** Who is talking, or what it is about. */
   title: string;
   says: string;
+  /** What is read aloud, when that is more than `says`. */
+  spoken?: string;
   picture?: HTMLElement;
   readAloud: (words: () => string) => HTMLElement;
   say: (words: string) => void;
 }): void {
-  const { dialogs, title, says, picture, readAloud, say } = options;
+  const { dialogs, title, says, spoken = says, picture, readAloud, say } = options;
   const dialog = dialogs.open({
     title,
     content: [
       picture ?? null,
       text('p', says),
       row(
-        readAloud(() => says),
+        readAloud(() => spoken),
         button({ label: words.okay, kind: 'go', icon: 'check', onPress: () => dialog.close() }),
       ),
     ],
   });
-  say(says);
+  say(spoken);
 }

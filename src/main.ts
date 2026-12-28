@@ -109,7 +109,14 @@ function comeHome(door: Point): void {
   visiting = null;
   save.update(({ game }) => ({ game: game && { ...healAll(game), position: here() } }));
   showKept();
-  openTalk({ dialogs, title: words.home, says: words.healed, readAloud, say: (says) => speech.speak(`${words.home} ${says}`) });
+  openTalk({
+    dialogs,
+    title: words.home,
+    says: words.healed,
+    spoken: `${words.home} ${words.healed}`,
+    readAloud,
+    say: speech.speak,
+  });
 }
 
 /** Puts the player on a tile of an area, looking the way they were going. */
