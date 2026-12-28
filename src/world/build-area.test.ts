@@ -48,6 +48,20 @@ describe.each(Object.values(MAPS))('buildArea: $name', (def) => {
     expect(wrong(shut, (tile) => (tile.kind === 'water' ? water(tile) : solid(tile)))).toEqual([]);
   });
 
+  it('leaves no gaps to see through in what is in the way', () => {
+    const has = (tile: Tile, x: number, height: number, z: number) => area.get(tile.x * VOXELS + x, GROUND + height, tile.y * VOXELS + z) !== null;
+    const every = (count: number, check: (i: number) => boolean) => Array.from({ length: count }, (_, i) => i).every(check);
+    const whole: Partial<Record<Tile['kind'], (tile: Tile) => boolean>> = {
+      wall: (tile) => every(VOXELS, (x) => every(VOXELS, (z) => every(WALL_TOP + 1, (y) => has(tile, x, y, z)))),
+      house: (tile) => every(VOXELS, (x) => every(WALL_TOP + 1, (y) => has(tile, x, y, 0) && has(tile, x, y, VOXELS - 1))),
+      // From the ground up into the leaves.
+      tree: (tile) => every(9, (y) => has(tile, 4, y, 4)),
+      // Posts, with rails from one side to the other.
+      fence: (tile) => every(VOXELS, (x) => has(tile, x, 3, 3)) && every(5, (y) => has(tile, 1, y, 4)),
+    };
+    expect(wrong(tiles, (tile) => whole[tile.kind]?.(tile) ?? true)).toEqual([]);
+  });
+
   it('shows a door at the back of every doorway, and wall above it', () => {
     const doors = tiles.filter(({ kind }) => kind === 'door');
     const door = ({ x, y }: Tile) => area.get(x * VOXELS + 4, GROUND + 3, y * VOXELS - 1);

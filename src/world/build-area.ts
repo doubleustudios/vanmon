@@ -1,7 +1,7 @@
 // Builds a map out of blocks. What they look like is in src/theme.ts.
 
 import { toColorNumbers } from '../kit/theme-css.ts';
-import type { GameMap, TileKind } from '../logic/map.ts';
+import type { GameMap, Point, TileKind } from '../logic/map.ts';
 import { blockColors } from '../theme.ts';
 import { VoxelGrid } from './grid.ts';
 
@@ -126,23 +126,30 @@ const BUILD: Record<TileKind, Build> = {
   },
 };
 
+/** The building on a tile, from its first tile to its last. Buildings are rectangles. */
+export function buildingAt(map: GameMap, { x, y }: Point): { left: number; right: number; back: number; front: number } {
+  let [left, right, back, front] = [x, x, y, y];
+  while (isBuilding(map.tileAt(left - 1, y))) left -= 1;
+  while (isBuilding(map.tileAt(right + 1, y))) right += 1;
+  while (isBuilding(map.tileAt(x, back - 1))) back -= 1;
+  while (isBuilding(map.tileAt(x, front + 1))) front += 1;
+  return { left, right, back, front };
+}
+
+/** How many blocks above the ground the top of a roof is, over a building this many tiles deep. */
+export const roofTop = (depth: number): number => WALL_TOP + 1 + Math.ceil((depth * VOXELS + 2) / 4);
+
 /** A pointed roof over each building, sticking out one block all round. */
 function addRoofs(grid: VoxelGrid, map: GameMap): void {
-  const done = new Set<string>();
   for (let ty = 0; ty < map.height; ty += 1) {
     for (let tx = 0; tx < map.width; tx += 1) {
-      if (!isBuilding(map.tileAt(tx, ty)) || done.has(`${tx},${ty}`)) continue;
-      // Buildings are rectangles, so the first corner found is the top left one.
-      let right = tx;
-      while (isBuilding(map.tileAt(right + 1, ty))) right += 1;
-      let bottom = ty;
-      while (isBuilding(map.tileAt(tx, bottom + 1))) bottom += 1;
-      for (let y = ty; y <= bottom; y += 1) for (let x = tx; x <= right; x += 1) done.add(`${x},${y}`);
-
-      const x0 = tx * VOXELS - 1;
+      if (!isBuilding(map.tileAt(tx, ty))) continue;
+      const { left, right, back, front } = buildingAt(map, { x: tx, y: ty });
+      if (tx !== left || ty !== back) continue;
+      const x0 = left * VOXELS - 1;
       const x1 = (right + 1) * VOXELS;
-      let z0 = ty * VOXELS - 1;
-      let z1 = (bottom + 1) * VOXELS;
+      let z0 = back * VOXELS - 1;
+      let z1 = (front + 1) * VOXELS;
       for (let y = GROUND + WALL_TOP + 1; z0 <= z1; y += 1, z0 += 2, z1 -= 2) {
         grid.box(x0, y, z0, x1, y, z1, y % 2 === 0 ? color.roof : color.roofLight);
       }

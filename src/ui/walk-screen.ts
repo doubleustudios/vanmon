@@ -9,6 +9,8 @@ import { words } from './words.ts';
 export function walkScreen(options: {
   buddy: SpeciesDef;
   place: MapDef;
+  /** Says that the game is not being kept, when that is so. */
+  note: HTMLElement;
   readAloud: (words: () => string) => HTMLElement;
   onShown?: () => void;
 }): Screen {
@@ -22,6 +24,6 @@ export function walkScreen(options: {
   );
   const element = document.createElement('section');
   element.className = 'walk-screen';
-  element.append(card);
+  element.append(card, options.note);
   return { element, onShown: options.onShown };
 }

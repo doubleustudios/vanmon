@@ -8,36 +8,41 @@ export interface FingerEvents {
   onTurn: (across: number) => void;
 }
 
-/** Tells taps from drags. The first finger is in charge until it lifts. */
+/**
+ * Tells taps from drags. Every finger can tap, so a thumb resting on the edge
+ * of an iPad is no bother. The first one to move turns, until it lifts.
+ */
 export function watchFinger(element: HTMLElement, { onTap, onTurn }: FingerEvents): void {
-  let finger: { id: number; startX: number; startY: number; lastX: number; dragging: boolean } | null = null;
+  const still = new Map<number, { x: number; y: number }>();
+  let turning: { id: number; x: number } | null = null;
 
   element.addEventListener('pointerdown', (event) => {
-    if (finger || event.button !== 0) return;
-    finger = {
-      id: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      lastX: event.clientX,
-      dragging: false,
-    };
+    if (event.button !== 0) return;
+    // The first finger down, so any from before have gone, even if nobody said so.
+    if (event.isPrimary) {
+      still.clear();
+      turning = null;
+    }
+    still.set(event.pointerId, { x: event.clientX, y: event.clientY });
     // Keeps following a finger that slides over a button or off the edge.
     element.setPointerCapture(event.pointerId);
   });
-  element.addEventListener('pointermove', (event) => {
-    if (finger?.id !== event.pointerId) return;
-    if (Math.hypot(event.clientX - finger.startX, event.clientY - finger.startY) > DRAG_PX) finger.dragging = true;
-    if (!finger.dragging) return;
-    onTurn(event.clientX - finger.lastX);
-    finger.lastX = event.clientX;
+  element.addEventListener('pointermove', ({ pointerId: id, clientX: x, clientY: y }) => {
+    const from = still.get(id);
+    if (from && Math.hypot(x - from.x, y - from.y) > DRAG_PX) {
+      still.delete(id);
+      turning ??= { id, x: from.x };
+    }
+    if (turning?.id !== id) return;
+    onTurn(x - turning.x);
+    turning.x = x;
   });
+  const lift = (id: number) => {
+    if (turning?.id === id) turning = null;
+    return still.delete(id);
+  };
   element.addEventListener('pointerup', (event) => {
-    if (finger?.id !== event.pointerId) return;
-    const { dragging } = finger;
-    finger = null;
-    if (!dragging) onTap(event.clientX, event.clientY);
+    if (lift(event.pointerId)) onTap(event.clientX, event.clientY);
   });
-  element.addEventListener('pointercancel', (event) => {
-    if (finger?.id === event.pointerId) finger = null;
-  });
+  element.addEventListener('pointercancel', (event) => lift(event.pointerId));
 }

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { Kit } from '../src/kit/kit.ts';
 import type { Progress } from '../src/logic/progress.ts';
 import type { GameState, Position } from '../src/logic/gameState.ts';
@@ -53,4 +53,32 @@ export async function colorsAt(page: Page, places: readonly (readonly [x: number
     },
     [picture, places] as const,
   );
+}
+
+type Rgb = [red: number, green: number, blue: number];
+/** What a place on the screen can look like. */
+const LOOKS = {
+  sky: ([r, , b]: Rgb) => b > 220 && b > r + 40,
+  roof: ([r, g, b]: Rgb) => r > 160 && g < 110 && b < 110,
+  water: ([r, , b]: Rgb) => b > 170 && b > r * 1.4,
+  gold: ([r, g, b]: Rgb) => r > 180 && g > 140 && b < 110,
+  green: ([r, g, b]: Rgb) => g > r + 30 && g > b + 40,
+  sand: ([r, g, b]: Rgb) => r > 225 && g > 190 && b > 120 && b < 200,
+  /** Sand out of the sun. */
+  shadow: ([r, g, b]: Rgb) => r > 150 && r < 215 && r > b + 30 && r > g,
+  /** Something pale seen through the roof. */
+  ghost: ([r, g, b]: Rgb) => r > 200 && g > 120 && g < 200 && b > 120,
+  cream: ([r, g, b]: Rgb) => r > 240 && g > 235 && b > 200,
+  ice: ([r, g, b]: Rgb) => r > 120 && b > 210 && b > r + 30 && g > 180,
+};
+type Look = keyof typeof LOOKS;
+
+/** Waits until each place on the screen looks as it should. */
+export async function expectLooks(page: Page, places: readonly (readonly [look: Look, x: number, y: number])[]): Promise<void> {
+  await expect
+    .poll(async () => {
+      const colors = (await colorsAt(page, places.map(([, x, y]) => [x, y] as const))) as Rgb[];
+      return places.flatMap(([look, x, y], i) => (LOOKS[look](colors[i]!) ? [] : [`${look} at ${x}, ${y}: ${colors[i]!.join(' ')}`]));
+    })
+    .toEqual([]);
 }

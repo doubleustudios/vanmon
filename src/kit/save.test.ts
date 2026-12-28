@@ -107,6 +107,82 @@ describe('openSave', () => {
     expect(save.data.coins).toBe(3);
   });
 
+  /** localStorage with no room left. `room` can be changed during a test. */
+  const fullStorage = () => {
+    const full = {
+      room: false,
+      getItem: (key: string) => localStorage.getItem(key),
+      setItem(key: string, value: string) {
+        if (!full.room) throw new DOMException('full', 'QuotaExceededError');
+        localStorage.setItem(key, value);
+      },
+      removeItem: (key: string) => localStorage.removeItem(key),
+    };
+    return full;
+  };
+
+  it('still reads a save when there is no room, goes on with it, and saves again once there is', () => {
+    openSave('my-game', definition, localStorage).update(() => ({ level: 7, coins: 1 }));
+    const full = fullStorage();
+    const save = openSave('my-game', definition, full);
+    expect(save).toMatchObject({ status: 'loaded', data: { level: 7, coins: 1 }, kept: false });
+    save.update((data) => ({ ...data, coins: 2 }));
+    save.update((data) => ({ ...data, level: data.level + 1 }));
+    expect(save.data).toEqual({ level: 8, coins: 2 });
+    expect(stored().data).toEqual({ level: 7, coins: 1 });
+
+    full.room = true;
+    save.update((data) => ({ ...data, coins: data.coins + 1 }));
+    expect(save.kept).toBe(true);
+    expect(stored().data).toEqual({ level: 8, coins: 3 });
+  });
+
+  it('does not replace a game when there is no room for a copy of it', () => {
+    openSave('my-game', definition, localStorage).update(() => ({ level: 7, coins: 1 }));
+    const full = fullStorage();
+    full.room = true;
+    const save = openSave('my-game', definition, full);
+    full.room = false;
+    save.keepCopy();
+    full.room = true; // The new game is smaller, so it would have fitted.
+    save.update(definition.defaults);
+    expect(save.kept).toBe(false);
+    expect(save.data).toEqual({ level: 1, coins: 0 });
+    expect(stored().data).toEqual({ level: 7, coins: 1 });
+  });
+
+  it.each([
+    ['cannot read', '{"version":3,"data":{"level":"ninety"}}'],
+    ['can only read in part', '{"version":3,"data":{"level":90,"coins":-1}}'],
+  ])('leaves alone what another tab saved since and this one %s', (_name, raw) => {
+    const mending: SaveDefinition<Data> = {
+      ...definition,
+      repair: (data) => ({ data: { ...(data as Data), coins: 0 }, lost: (data as Data).coins < 0 }),
+    };
+    const save = openSave('my-game', mending, localStorage);
+    save.update((data) => ({ ...data, coins: 4 }));
+    put(raw);
+    save.update((data) => ({ ...data, level: 2 }));
+    expect(localStorage.getItem('my-game.save')).toBe(raw);
+    expect(save.kept).toBe(false);
+  });
+
+  it('takes in what another tab saved when asked', () => {
+    const save = openSave('my-game', definition, localStorage);
+    openSave('my-game', definition, localStorage).update(() => ({ level: 5, coins: 5 }));
+    expect(save.data.level).toBe(1);
+    save.refresh();
+    expect(save.data).toEqual({ level: 5, coins: 5 });
+  });
+
+  it('writes nothing over a damaged save until there is something to save', () => {
+    put('damaged');
+    const save = openSave('my-game', definition, localStorage);
+    expect(localStorage.getItem('my-game.save')).toBe('damaged');
+    save.update((data) => ({ ...data, coins: 1 }));
+    expect(stored().data).toEqual({ level: 1, coins: 1 });
+  });
+
   it('notices when storage stops working part of the way through', () => {
     const full: TextStorage = {
       getItem: () => null,
@@ -144,21 +220,22 @@ describe('openSave', () => {
     expect(openSave('my-game', mending, localStorage).status).toBe('reset');
   });
 
-  it('keeps the last five copies, each only once, and an older lone copy', () => {
+  it('keeps the last twenty copies, each only once, and an older lone copy', () => {
     localStorage.setItem('my-game.save.backup', '{"version":1,"da');
     const save = openSave('my-game', definition, localStorage);
     save.keepCopy(); // nothing saved yet
-    expect(readCopies('my-game', localStorage)).toHaveLength(1);
-    for (const coins of [1, 1, 2, 3, 4]) {
-      save.update((data) => ({ ...data, coins }));
+    const copies = () => readCopies('my-game', localStorage);
+    expect(copies()).toEqual(['{"version":1,"da']);
+    const coins = () => copies().map((copy) => (copy.startsWith('{"version":3') ? JSON.parse(copy).data.coins : copy));
+    for (let i = 1; i <= 19; i += 1) {
+      save.update((data) => ({ ...data, coins: i }));
+      save.keepCopy();
       save.keepCopy();
     }
-    const copies = readCopies('my-game', localStorage);
-    expect(copies[0]).toBe('{"version":1,"da');
-    expect(copies.slice(1).map((copy) => JSON.parse(copy).data.coins)).toEqual([1, 2, 3, 4]);
-    save.update((data) => ({ ...data, coins: 5 }));
+    expect(coins()).toEqual(['{"version":1,"da', ...Array.from({ length: 19 }, (_, i) => i + 1)]);
+    save.update((data) => ({ ...data, coins: 20 }));
     save.keepCopy();
-    expect(readCopies('my-game', localStorage).map((copy) => JSON.parse(copy).data.coins)).toEqual([1, 2, 3, 4, 5]);
+    expect(coins()).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   });
 
   it('never writes over a damaged save it could not copy', () => {
@@ -167,22 +244,21 @@ describe('openSave', () => {
     });
     const save = openSave('my-game', definition, { getItem: () => 'damaged', setItem, removeItem: () => undefined });
     save.update((data) => ({ ...data, coins: 3 }));
-    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(setItem.mock.calls.map(([key]) => key)).toEqual(['my-game.save.backup']);
     expect(save.kept).toBe(false);
   });
 });
 
 describe('browserStorage', () => {
-  it('leaves nothing behind', () => {
-    expect(browserStorage('my-game')).not.toBeNull();
-    expect(localStorage.length).toBe(0);
+  it('is what the browser has', () => {
+    expect(browserStorage()).toBe(window.localStorage);
   });
 
   it('is null when the browser refuses', () => {
     const refuse = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
     });
-    expect(browserStorage('my-game')).toBeNull();
+    expect(browserStorage()).toBeNull();
     refuse.mockRestore();
   });
 });

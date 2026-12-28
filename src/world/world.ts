@@ -10,6 +10,7 @@ import {
   NotEqualStencilFunc,
   type Object3D,
   PerspectiveCamera,
+  Plane,
   Raycaster,
   ReplaceStencilOp,
   RingGeometry,
@@ -55,26 +56,35 @@ export interface World {
   showArea(map: GameMap, people: readonly Person[]): void;
   /** Draws the player where they are on their walk. */
   showWalk(walk: Walk): void;
-  /** Puts the camera on the player at once, not gliding there. */
+  /** Puts the camera on the player at once, and turns the player, with no gliding. */
   lookAtPlayer(): void;
   /** Shows where a tap is leading. */
   mark(tile: Point): void;
-  /** Holds everything still. It is still drawn, so a change of size or area shows. */
-  pause(): void;
-  resume(): void;
 }
 
 export interface WorldEvents {
-  /** A tile was tapped. It may be one nobody can walk to. */
-  onTap: (tile: Point) => void;
+  /**
+   * A tile was tapped. It may be one nobody can walk to, or off the map.
+   * `ground` is the tile at the same place if nothing were standing in front.
+   */
+  onTap: (tile: Point, ground: Point) => void;
   /** Runs before each picture is drawn, with the time since the last one. */
   onFrame: (ms: number) => void;
 }
 
+/** Null when this browser cannot draw in 3D. */
+export function openRenderer(): WebGLRenderer | null {
+  try {
+    return new WebGLRenderer({ antialias: true, stencil: true });
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
 const standOn = (object: Object3D, { x, y }: Point, height = 0) => object.position.set(x + 0.5, height, y + 0.5);
 
-export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): World {
-  const renderer = new WebGLRenderer({ antialias: true, stencil: true });
+export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFrame }: WorldEvents): World {
   renderer.shadowMap.enabled = true;
   stage.canvasHost.append(renderer.domElement);
 
@@ -87,10 +97,10 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
-  const ground = new Mesh(undefined, blockMaterial);
-  ground.castShadow = true;
-  ground.receiveShadow = true;
-  scene.add(ground);
+  const land = new Mesh(undefined, blockMaterial);
+  land.castShadow = true;
+  land.receiveShadow = true;
+  scene.add(land);
 
   const people = createPeople(scene);
   let signs: ReturnType<typeof buildSign>[] = [];
@@ -146,29 +156,30 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
     onTap: (x, y) => {
       const { cssWidth, cssHeight } = stage.fit;
       raycaster.setFromCamera(new Vector2((x / cssWidth) * 2 - 1, 1 - (y / cssHeight) * 2), camera);
-      const [hit] = raycaster.intersectObjects([ground, ...people.groups]);
-      if (!hit) return;
-      const person = people.tileOf(hit.object);
-      if (person) return onTap(person);
+      const [hit] = raycaster.intersectObjects([land, ...people.groups]);
+      const tileAt = ({ x, z }: Vector3) => ({ x: Math.floor(x), y: Math.floor(z) });
+      // The camera always looks down, so only a tap high up in the sky misses the ground.
+      const flat = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0)), new Vector3());
+      if (!flat) return;
+      const ground = tileAt(flat);
+      if (!hit) return onTap(ground, ground);
       // Just inside the block that was touched, so the side of a block counts as its own tile.
-      const inside = hit.point.addScaledVector(raycaster.ray.direction, 0.01);
-      onTap({ x: Math.floor(inside.x), y: Math.floor(inside.z) });
+      const touched = tileAt(hit.point.addScaledVector(raycaster.ray.direction, 0.01));
+      onTap(people.tileOf(hit.object) ?? touched, ground);
     },
   });
 
-  let paused = false;
   let last = performance.now();
   renderer.setAnimationLoop(() => {
     const now = performance.now();
     const ms = Math.min(LONGEST_FRAME_MS, now - last);
     last = now;
-    if (!paused) {
-      onFrame(ms);
-      turnPlayer(ms);
-      placeCamera(1 - Math.exp(-ms / 120));
-      moveMarker(ms);
-      people.move(ms, around);
-    }
+    onFrame(ms);
+    turnPlayer(ms);
+    placeCamera(1 - Math.exp(-ms / 120));
+    moveMarker(ms);
+    people.move(ms, around);
+    for (const sign of signs) sign.rotation.y = around;
     renderer.render(scene, camera);
   });
 
@@ -182,12 +193,12 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
 
   return {
     showArea(map, inIt) {
-      ground.geometry.dispose();
-      ground.geometry = toGeometry(buildArea(map));
-      ground.geometry.translate(0, -GROUND, 0);
-      ground.geometry.scale(1 / VOXELS, 1 / VOXELS, 1 / VOXELS);
+      land.geometry.dispose();
+      land.geometry = toGeometry(buildArea(map));
+      land.geometry.translate(0, -GROUND, 0);
+      land.geometry.scale(1 / VOXELS, 1 / VOXELS, 1 / VOXELS);
       signs.forEach(removeSign);
-      signs = (map.def.signs ?? []).map(buildSign);
+      signs = (map.def.signs ?? []).map((sign) => buildSign(sign, map));
       for (const sign of signs) scene.add(sign);
       people.show(inIt);
       lightArea(sun, map);
@@ -200,16 +211,13 @@ export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): Worl
       standOn(player, place, prefersReducedMotion() ? 0 : lift * BOB);
       facing = Math.atan2(walk.facing.x, walk.facing.y);
     },
-    lookAtPlayer: () => placeCamera(1),
+    lookAtPlayer: () => {
+      player.rotation.y = facing;
+      placeCamera(1);
+    },
     mark(tile) {
       standOn(marker, tile, 0.03);
       markerMs = 0;
-    },
-    pause: () => {
-      paused = true;
-    },
-    resume: () => {
-      paused = false;
     },
   };
 }

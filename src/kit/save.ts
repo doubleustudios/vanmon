@@ -29,16 +29,21 @@ export type SaveStatus = 'new' | 'loaded' | 'upgraded' | 'reset' | 'newer';
 export interface Save<Data> {
   readonly data: Data;
   readonly status: SaveStatus;
-  /** False when the browser is not keeping progress. Tell the player. */
+  /** False when the browser is not keeping progress. Tell the player. It may come right later. */
   readonly kept: boolean;
   /** Changes the progress and saves it. */
   update(change: (data: Data) => Data): void;
-  /** Keeps a copy of what is saved now. Call it before replacing someone's whole game. */
+  /** Takes in what another tab has saved since, for a moment when that matters. */
+  refresh(): void;
+  /**
+   * Keeps a copy of what is saved now. Call it before replacing someone's whole
+   * game. If there is no room for the copy, nothing is saved from then on.
+   */
   keepCopy(): void;
 }
 
-/** How many copies of older saves to keep. */
-const MOST_COPIES = 5;
+/** How many copies of older saves to keep. Enough that a child who starts over again and again loses nothing. */
+const MOST_COPIES = 20;
 
 /** The copies kept in `<id>.save.backup`, newest last. */
 export function readCopies(id: string, storage: TextStorage): string[] {
@@ -60,42 +65,56 @@ export function openSave<Data>(
   storage: TextStorage | null,
 ): Save<Data> {
   const key = `${id}.save`;
-  let kept = storage !== null;
   let status: SaveStatus = 'new';
   let data = definition.defaults();
+  /** Saving would destroy something that cannot be got back, so it is over for this visit. */
+  let closed = storage === null;
+  /** The last try to save went wrong, for example because the iPad is full. The next may go well. */
+  let failing = false;
+  /** What was in the browser when this tab last read it or saved. Anything else came from another tab. */
+  let seen: string | null = null;
 
-  const write = () => {
-    if (!storage || !kept) return;
-    try {
-      storage.setItem(key, JSON.stringify({ version: definition.version, data }));
-    } catch {
-      kept = false;
-    }
-  };
-
-  const read = (): string | null => {
-    try {
-      return storage?.getItem(key) ?? null;
-    } catch {
-      kept = false;
-      return null;
-    }
-  };
-
-  /** Whether the copy is safe. */
-  const copy = (raw: string): boolean => {
+  const attempt = (act: (storage: TextStorage) => void): boolean => {
     if (!storage) return false;
     try {
-      const others = readCopies(id, storage).filter((other) => other !== raw);
-      storage.setItem(`${key}.backup`, JSON.stringify([...others, raw].slice(-MOST_COPIES)));
+      act(storage);
       return true;
     } catch {
       return false;
     }
   };
+  const write = () => {
+    if (closed) return;
+    const raw = JSON.stringify({ version: definition.version, data });
+    failing = !attempt((to) => to.setItem(key, raw));
+    if (!failing) seen = raw;
+  };
+  const read = (): string | null => {
+    let raw: string | null = null;
+    if (!attempt((from) => (raw = from.getItem(key)))) closed = true;
+    return raw;
+  };
+  const copy = (raw: string): boolean =>
+    attempt((to) => {
+      const others = readCopies(id, to).filter((other) => other !== raw);
+      to.setItem(`${key}.backup`, JSON.stringify([...others, raw].slice(-MOST_COPIES)));
+    });
+
+  /** Takes in what is saved now, which may have come from another tab. */
+  const refresh = () => {
+    const latest = closed ? null : read();
+    // When there is no room to save, what is here is ahead of what is there.
+    if (latest === null || latest === seen) return;
+    seen = latest;
+    const result = readSave(latest, definition);
+    // It could be read when this tab opened, so a later version of the game made
+    // it. Leave it alone: that version still can.
+    if (typeof result === 'string' || result.lost) closed = true;
+    else data = result.data;
+  };
 
   const raw = read();
-
+  seen = raw;
   if (raw !== null) {
     const result = readSave(raw, definition);
     if (typeof result === 'object') {
@@ -105,11 +124,18 @@ export function openSave<Data>(
       status = result === 'newer' ? 'newer' : 'reset';
     }
     // Without a copy, saving now would destroy the only one there is.
-    if ((typeof result === 'string' || result.lost) && !copy(raw)) kept = false;
+    if ((typeof result === 'string' || result.lost) && !copy(raw)) closed = true;
     // An old copy of the game can open once more after a new one has saved, for
     // example with no network. It must not write over that progress.
-    if (status === 'newer') kept = false;
-    if (status !== 'loaded') write();
+    if (status === 'newer') closed = true;
+    if (status === 'upgraded') write();
+  }
+  // Finds out now whether there is any room, so the player can be told at once.
+  if (!closed && !failing) {
+    failing = !attempt((to) => {
+      to.setItem(`${id}.check`, '1');
+      to.removeItem(`${id}.check`);
+    });
   }
 
   return {
@@ -118,20 +144,17 @@ export function openSave<Data>(
     },
     status,
     get kept() {
-      return kept;
+      return !closed && !failing;
     },
     update(change) {
-      // Another tab may have saved since, so the change goes on top of that.
-      const latest = kept ? read() : null;
-      const result = latest === null ? null : readSave(latest, definition);
-      if (result === 'newer') kept = false;
-      else if (result !== null && result !== 'damaged') data = result.data;
+      refresh();
       data = change(data);
       write();
     },
+    refresh,
     keepCopy() {
-      const latest = kept ? read() : null;
-      if (latest !== null) copy(latest);
+      const latest = closed ? null : read();
+      if (latest !== null && !copy(latest)) closed = true;
     },
   };
 }

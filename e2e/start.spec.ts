@@ -15,6 +15,9 @@ async function hold(page: Page, name: string, ms: number): Promise<void> {
 }
 
 test('picks a buddy, and carries on with it in the same place next time', async ({ page, site }) => {
+  await page.addInitScript(() => {
+    navigator.storage.persist = () => Promise.resolve(Boolean(Object.assign(window, { askedToKeep: true })));
+  });
   await openTitle(page, site);
   await expect(named(page, words.holdForNew)).toHaveCount(0);
   await named(page, words.play).click();
@@ -27,6 +30,7 @@ test('picks a buddy, and carries on with it in the same place next time', async 
   expect(await savedGame(page)).toBeNull();
   await pickBuddy(page, 'Zappit');
   expect((await savedGame(page))!.party.map(({ speciesId, level }) => [speciesId, level])).toEqual([['zappit', 5]]);
+  expect(await page.evaluate(() => (window as { askedToKeep?: boolean }).askedToKeep)).toBe(true);
 
   // One tap to the right, and wait until the walk is over.
   await page.mouse.click(700, 420);
@@ -52,6 +56,23 @@ test('remembers a walk that is cut short by closing the game', async ({ page, si
   expect((await savedGame(page))!.position.y).toBeLessThan(5);
 });
 
+test('is in the new area next time, even when closed during the fade', async ({ page, site }) => {
+  await open(page, site);
+  await page.mouse.click(645, 197);
+  // Closed the moment the exit is reached, while the curtain is still falling.
+  await page.waitForFunction(() => {
+    if (!document.querySelector('.curtain.is-closed')) return false;
+    Object.defineProperty(document, 'hidden', { value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    return true;
+  });
+  expect((await savedGame(page))!.position).toEqual({ map: 'route', x: 12, y: 16 });
+  await openTitle(page, site);
+  await named(page, words.play).click();
+  await expect(page.getByText('Grassy Route')).toBeVisible();
+  expect(await where(page)).toEqual({ map: 'route', x: 12, y: 16 });
+});
+
 test('starts over only after a long press, and keeps a copy of the old game', async ({ page, site }) => {
   await open(page, site);
   const old = await page.evaluate(() => localStorage.getItem('vanmon.save'));
@@ -65,9 +86,50 @@ test('starts over only after a long press, and keeps a copy of the old game', as
   await settled(page);
   // Nothing is lost before another buddy is picked.
   expect(await page.evaluate(() => localStorage.getItem('vanmon.save'))).toBe(old);
-  await pickBuddy(page, 'Rock Man');
+  await named(page, 'Rock Man').click();
+  await named(page, words.yes).dblclick();
+  await expect(page.getByText('Home Town')).toBeVisible();
   expect((await savedGame(page))!.party[0]!.speciesId).toBe('rock-man');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('vanmon.save.backup')!))).toEqual([old]);
+});
+
+test('does not start over a game that began in another tab', async ({ page, context, site }) => {
+  await openTitle(page, site);
+  const other = await context.newPage();
+  await open(other, site);
+  await other.mouse.click(700, 420);
+  await expect.poll(async () => (await savedGame(other))!.position.x).toBeGreaterThan(7);
+  const saved = await savedGame(other);
+
+  // Here it still looked as if nobody had ever played.
+  await named(page, words.play).click();
+  await expect(page.locator('.place-card img')).toHaveAttribute('src', /\/sproutle\.svg$/);
+  expect(await savedGame(page)).toEqual(saved);
+});
+
+/** Makes every try to save fail, as on an iPad with no room left, until `room` is true. */
+const fillUp = () => {
+  const setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+    if (!(window as { room?: boolean }).room) throw new DOMException('full', 'QuotaExceededError');
+    setItem.call(this, key, value);
+  };
+};
+
+test('goes on with the saved game when the iPad is full, says so, and saves once it can', async ({ page, site }) => {
+  await open(page, site);
+  await page.addInitScript(fillUp);
+  await openTitle(page, site);
+  await expect(page.getByText(words.notKept)).toBeVisible();
+  await named(page, words.play).click();
+  await expect(page.getByText('Home Town')).toBeVisible();
+  await expect(page.getByText(words.notKept)).toBeVisible();
+  await settled(page);
+
+  await page.evaluate(() => Object.assign(window, { room: true }));
+  await page.mouse.click(700, 420);
+  await expect.poll(async () => (await savedGame(page))!.position.x).toBeGreaterThan(7);
+  await expect(page.getByText(words.notKept)).toBeHidden();
 });
 
 test('leaves the world alone while the title is showing', async ({ page, site }) => {
@@ -75,7 +137,7 @@ test('leaves the world alone while the title is showing', async ({ page, site })
   await page.mouse.click(700, 700);
   await page.waitForTimeout(600);
   expect(await where(page)).toEqual({ map: 'town', x: 7, y: 5 });
-  await expect(page.getByText(words.notKept)).toHaveCount(0);
+  await expect(page.getByText(words.notKept)).toBeHidden();
 });
 
 test('says when the game cannot be kept, and can be played all the same', async ({ page, site }) => {

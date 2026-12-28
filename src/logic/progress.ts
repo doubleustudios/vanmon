@@ -36,7 +36,7 @@ export const defineProgress = (
 
 export const progressSave = defineProgress(CREATURES, MAPS);
 
-/** Makes a saved game fit the creatures and maps there are now. `lost` says that a creature had to go. */
+/** Makes a saved game fit the creatures and maps there are now. `lost` says that something had to go. */
 function repairGame(
   saved: unknown,
   creatures: CreatureData,
@@ -54,7 +54,12 @@ function repairGame(
       return fixed ? [fixed] : [];
     });
   const party = keep(saved.party);
-  const box = keep(Array.isArray(saved.box) ? saved.box : []);
+  /** What is not a list has to go too, though having none at all is fine. */
+  const listOf = (value: unknown): unknown[] => {
+    if (value !== undefined && !Array.isArray(value)) lost = true;
+    return Array.isArray(value) ? value : [];
+  };
+  const box = keep(listOf(saved.box));
   if (party.length === 0) party.push(...box.splice(0, 1));
   if (party.length > PARTY_MAX) box.unshift(...party.splice(PARTY_MAX));
   if (party.length === 0) throw new Error('no creatures left');
@@ -67,9 +72,8 @@ function repairGame(
   }
   for (const { speciesId } of [...party, ...box]) book[speciesId] = 'caught';
 
-  const npcsBeaten = Array.isArray(saved.npcsBeaten)
-    ? [...new Set(saved.npcsBeaten.filter((id): id is string => typeof id === 'string' && id.length > 0))]
-    : [];
+  const beaten = listOf(saved.npcsBeaten).filter((id): id is string => typeof id === 'string' && id.length > 0);
+  const npcsBeaten = [...new Set(beaten)];
   return { game: { party, box, book, position: repairPosition(saved.position, maps, npcsBeaten), npcsBeaten }, lost };
 }
 

@@ -5,14 +5,15 @@ import { watchFinger } from './finger.ts';
 let element: HTMLElement;
 const onTap = vi.fn();
 const onTurn = vi.fn();
+const capture = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   element = document.createElement('div');
-  element.setPointerCapture = () => undefined;
+  element.setPointerCapture = capture;
   watchFinger(element, { onTap, onTurn });
 });
 const send = (type: string, clientX: number, clientY: number, pointerId = 1) =>
-  element.dispatchEvent(new PointerEvent(type, { clientX, clientY, pointerId, button: 0 }));
+  element.dispatchEvent(new PointerEvent(type, { clientX, clientY, pointerId, button: 0, isPrimary: pointerId === 1 }));
 
 describe('watchFinger', () => {
   it('counts a touch that hardly moves as a tap', () => {
@@ -32,15 +33,38 @@ describe('watchFinger', () => {
     expect(onTap).not.toHaveBeenCalled();
   });
 
-  it('follows only the first finger', () => {
+  it('lets another finger tap while a thumb rests on the screen', () => {
+    send('pointerdown', 10, 700, 1);
+    send('pointerdown', 300, 300, 2);
+    send('pointerup', 301, 300, 2);
+    expect(onTap).toHaveBeenCalledExactlyOnceWith(301, 300);
+  });
+
+  it('turns with only one finger at a time', () => {
     send('pointerdown', 100, 100, 1);
     send('pointerdown', 300, 300, 2);
     send('pointermove', 400, 300, 2);
-    send('pointerup', 400, 300, 2);
+    send('pointermove', 50, 100, 1);
+    expect(onTurn.mock.calls).toEqual([[100]]);
+    send('pointerup', 50, 100, 1);
+    send('pointermove', 420, 300, 2);
+    send('pointerup', 420, 300, 2);
+    expect(onTurn.mock.calls).toEqual([[100], [20]]);
     expect(onTap).not.toHaveBeenCalled();
-    expect(onTurn).not.toHaveBeenCalled();
-    send('pointerup', 100, 100, 1);
-    expect(onTap).toHaveBeenCalledOnce();
+  });
+
+  it('starts afresh when a finger was lifted and nobody said so', () => {
+    send('pointerdown', 100, 100, 2);
+    send('pointermove', 200, 100, 2);
+    onTurn.mockClear();
+    send('pointerdown', 100, 100, 1);
+    send('pointermove', 130, 100, 1);
+    expect(onTurn).toHaveBeenCalledExactlyOnceWith(30);
+  });
+
+  it('keeps hold of a finger that slides off the edge', () => {
+    send('pointerdown', 100, 100, 1);
+    expect(capture).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it('forgets a finger the iPad takes away', () => {

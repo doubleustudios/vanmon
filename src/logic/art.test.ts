@@ -3,7 +3,7 @@ import { validateCreatureData } from './creatures.ts';
 import shipped from '../data/creatures.json';
 import { TRAINERS } from './trainers.ts';
 
-/** Phaser + iOS need a root <svg> with explicit width and height, and a closing tag. */
+/** iPads need a root <svg> with explicit width and height, and a closing tag. */
 function expectGoodSvg(name: string, text: string): void {
   const root = text.trim().match(/^<svg\b[^>]*>/)?.[0];
   expect(root, `${name} should start with <svg ...>`).toBeDefined();
@@ -24,7 +24,7 @@ describe('creature art', () => {
     expect(missing).toEqual([]);
   });
 
-  it('gives every SVG a root <svg> with explicit width and height (Phaser + iOS need them)', () => {
+  it('gives every SVG a root <svg> with explicit width and height (iPads need them)', () => {
     const svgs = [...art].filter(([name]) => name.endsWith('.svg'));
     expect(svgs.length).toBeGreaterThan(0);
     for (const [name, text] of svgs) expectGoodSvg(name, text);

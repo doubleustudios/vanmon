@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS, START } from '../data/maps.ts';
 import { parseMap, type Point } from './map.ts';
-import { arrivalAt, isStanding, placeOf, startWalk, STEP_MS, stepWalk, type Walk, walkTo } from './walk.ts';
+import { arrivalAt, isStanding, placeOf, startWalk, STEP_MS, stepWalk, tapTarget, type Walk, walkTo } from './walk.ts';
 
 const town = parseMap(MAPS.town!);
 const field = parseMap({ id: 'field', name: 'Field', rows: ['....', '.T..', '....'], warps: [] });
@@ -70,6 +70,20 @@ it('is standing only when there is nowhere left to go', () => {
   const town = parseMap(MAPS.town!);
   const set = walkTo(startWalk(START), town, { x: START.x + 1, y: START.y });
   expect([startWalk(START), set, stepWalk(set, STEP_MS / 2).walk, stepWalk(set, STEP_MS).walk].map(isStanding)).toEqual([true, false, false, true]);
+});
+
+describe('tapTarget', () => {
+  const pond = parseMap(MAPS.pond!);
+  const exit = { x: 0, y: 8 };
+  const tree = { x: 0, y: 9 };
+  const open = { x: 1, y: 8 };
+  it('finds an exit behind a tree', () => expect(tapTarget(pond, tree, exit)).toEqual(exit));
+  it('finds nothing else behind a tree', () => expect(tapTarget(pond, tree, open)).toEqual(tree));
+  it('takes a tile that can be walked to at its word', () => expect(tapTarget(pond, open, exit)).toEqual(open));
+  it('never leaves when a trainer is tapped', () => {
+    const map = parseMap({ ...MAPS.pond!, npcs: [{ id: 'gold-kid', ...open }] });
+    expect(tapTarget(map, open, exit)).toEqual(open);
+  });
 });
 
 describe('what a tile does', () => {

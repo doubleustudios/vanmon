@@ -1,31 +1,26 @@
 import type { Page } from '@playwright/test';
 import { words } from '../src/ui/words.ts';
-import { carryOn, colorsAt, pause, showArea, where } from './game.ts';
-import { expect, open, settled, test } from './site.ts';
+import { carryOn, colorsAt, expectLooks, pause, showArea, where } from './game.ts';
+import { expect, named, open, settled, test } from './site.ts';
 
 test.use({ viewport: { width: 1024, height: 768 } });
 
-/** Places in Home Town as it opens on an iPad: sky, roof, water, sand and the player's cap. */
-const SKY = [600, 40] as const;
-const ROOF = [480, 270] as const;
-const WATER = [700, 740] as const;
-const CAP = [512, 356] as const;
-/** The north exit, on the path between the trees. */
+/** The north exit of Home Town, on the path between the trees. */
 const EXIT = [645, 197] as const;
 
-const expectHomeTown = async (page: Page) => {
-  await expect
-    .poll(async () => {
-      const [sky, roof, water, cap] = (await colorsAt(page, [SKY, ROOF, WATER, CAP])) as [number, number, number][];
-      return {
-        sky: sky![2] > sky![0] && sky![2] > 220,
-        roof: roof![0] > roof![1] * 2,
-        water: water![2] > water![0] * 1.4,
-        cap: cap![0] > 200 && cap![2] < 100,
-      };
-    })
-    .toEqual({ sky: true, roof: true, water: true, cap: true });
-};
+/** Places all over the grass in Home Town, where a tap at 720, 420 leads. */
+const GRASS = Array.from({ length: 325 }, (_, i) => [640 + (i % 25) * 4, 380 + Math.floor(i / 25) * 4] as const);
+
+/** Home Town as it opens on an iPad: sky, roof, water, the player's cap, and the house's shadow on the sand. */
+const expectHomeTown = (page: Page) =>
+  expectLooks(page, [['sky', 600, 40], ['roof', 480, 270], ['water', 700, 740], ['gold', 512, 356], ['shadow', 645, 260], ['sand', 720, 260]]);
+
+async function drag(page: Page, across: number): Promise<void> {
+  await page.mouse.move(300, 600);
+  await page.mouse.down();
+  await page.mouse.move(300 + across, 600, { steps: 8 });
+  await page.mouse.up();
+}
 
 test('opens in Home Town, filling an iPad’s screen', async ({ page, site }) => {
   await open(page, site);
@@ -43,19 +38,23 @@ test('walks out of the north exit to the Grassy Route, and back', async ({ page,
   await expect.poll(() => where(page)).toEqual({ map: 'town', x: 9, y: 1 });
 });
 
-test('dragging turns the view and nobody walks', async ({ page, site }) => {
+test('dragging turns the view the way the finger goes, and a tap still finds its tile', async ({ page, site }) => {
   await open(page, site);
-  await page.mouse.move(300, 600);
-  await page.mouse.down();
-  await page.mouse.move(700, 600, { steps: 8 });
-  await page.mouse.up();
-  await page.waitForTimeout(400);
-  const [roof] = (await colorsAt(page, [ROOF])) as [number[]];
-  expect(roof[0]! > roof[1]! * 2).toBe(false);
+  await drag(page, 150);
+  await expectLooks(page, [['roof', 380, 330], ['water', 816, 470], ['gold', 640, 190]]);
   expect(await where(page)).toEqual({ map: 'town', x: 7, y: 5 });
+  // The Gold Kid, far away at the back.
+  await page.mouse.click(640, 190);
+  await expect(page.getByRole('dialog', { name: 'The Gold Kid' })).toBeVisible();
+  await named(page, words.okay).click();
+
+  // Another area begins with the view it always has.
+  await showArea(page, { map: 'town', x: 7, y: 5 });
+  await settled(page);
+  await expectHomeTown(page);
 });
 
-test('stands still while paused, but still shows every change', async ({ page, site }) => {
+test('time stands still while paused, but every change still shows', async ({ page, site }) => {
   await open(page, site);
   await page.mouse.click(...EXIT);
   await pause(page);
@@ -75,20 +74,68 @@ test('stands still while paused, but still shows every change', async ({ page, s
   await settled(page);
   await expectHomeTown(page);
 
+  // A tap while paused leads nowhere, then or later.
+  await page.mouse.click(...EXIT);
   await carryOn(page);
+  await page.waitForTimeout(400);
+  expect(await where(page)).toEqual({ map: 'town', x: 7, y: 5 });
   await page.mouse.click(...EXIT);
   await expect.poll(async () => (await where(page)).map).toBe('route');
 });
 
-test('every area can be drawn', async ({ page, site }) => {
+test('a ring shows where a tap leads, and goes away', async ({ page, site }) => {
+  await page.clock.install();
   await open(page, site);
-  for (const [id, x, y] of [['route', 11, 10], ['pond', 5, 9], ['valley', 13, 9], ['gym', 7, 8]] as const) {
-    await showArea(page, { map: id, x, y });
-    await expect.poll(() => where(page)).toEqual({ map: id, x, y });
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await page.mouse.click(720, 420);
+  await page.clock.runFor(100);
+  const yellow = async () => (await colorsAt(page, GRASS)).filter(([r, g, b]) => r! > 200 && g! > 180 && b! < 110).length;
+  expect(await yellow()).toBeGreaterThan(5);
+  await page.clock.runFor(500);
+  expect(await yellow()).toBe(0);
+});
+
+test('the player shows through the house when behind it', async ({ page, site }) => {
+  await open(page, site);
+  await showArea(page, { map: 'town', x: 6, y: 1 });
+  await settled(page);
+  await expectLooks(page, [['ghost', 512, 262], ['ghost', 498, 280], ['roof', 460, 262]]);
+});
+
+test('every area can be drawn, and the gym’s sign can be read from behind too', async ({ page, site }) => {
+  await open(page, site);
+  const show = async (map: string, x: number, y: number) => {
+    await showArea(page, { map, x, y });
+    await expect.poll(() => where(page)).toEqual({ map, x, y });
     await settled(page);
-    await page.waitForTimeout(100);
-    await page.screenshot({ path: `test-results/pictures/${id}.png` });
-  }
+  };
+  await show('route', 12, 16);
+  await expectLooks(page, [['green', 673, 175], ['sand', 420, 330], ['gold', 512, 480]]);
+  await show('pond', 4, 7);
+  await expectLooks(page, [['water', 900, 260], ['green', 500, 560], ['gold', 512, 356]]);
+  await show('gym', 7, 8);
+  await expectLooks(page, [['water', 270, 385], ['ice', 673, 525], ['gold', 512, 375]]);
+  await show('valley', 13, 13);
+  await expectLooks(page, [['cream', 680, 290], ['roof', 760, 380], ['water', 300, 420]]);
+  await drag(page, 520);
+  await expectLooks(page, [['cream', 355, 245], ['roof', 280, 340], ['water', 700, 410]]);
+});
+
+test('finds an exit that is half behind a tree, but not one that was only nearly tapped', async ({ page, site }) => {
+  await open(page, site);
+  await showArea(page, { map: 'pond', x: 4, y: 7 });
+  await settled(page);
+  await page.mouse.click(235, 440);
+  await expect.poll(async () => (await where(page)).map).toBe('route');
+
+  // The sky below the south exit of the route.
+  await settled(page);
+  await showArea(page, { map: 'route', x: 12, y: 13 });
+  await settled(page);
+  await page.mouse.click(520, 740);
+  await expect.poll(() => where(page)).toEqual({ map: 'route', x: 12, y: 16 });
+  await page.waitForTimeout(300);
+  expect((await where(page)).map).toBe('route');
 });
 
 test.describe('without 3D drawing', () => {
@@ -104,5 +151,8 @@ test.describe('without 3D drawing', () => {
     });
     await page.goto(site.url('my-game'));
     await expect(page.getByText(words.noWorld)).toBeVisible();
+    const box = (await page.locator('.panel').boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - 512)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - 384)).toBeLessThan(2);
   });
 });

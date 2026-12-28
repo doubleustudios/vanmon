@@ -3,6 +3,7 @@ import { MAPS, START } from './data/maps.ts';
 import { gameConfig } from './game.config.ts';
 import { createKit } from './kit/kit.ts';
 import { keepOffline } from './kit/offline.ts';
+import { text } from './kit/parts.ts';
 import { askToKeep } from './kit/storage.ts';
 import { createCreature, type SpeciesDef } from './logic/creatures.ts';
 import { healAll, newGame, type Position } from './logic/gameState.ts';
@@ -10,7 +11,7 @@ import { isBeside, parseMap, placeNpcs, type GameMap, type NpcSpot, type Point }
 import { progressSave } from './logic/progress.ts';
 import { pickStarters } from './logic/starters.ts';
 import { trainerGreeting, TRAINERS } from './logic/trainers.ts';
-import { arrivalAt, isStanding, startWalk, stepWalk, walkTo, type Walk } from './logic/walk.ts';
+import { arrivalAt, isStanding, startWalk, stepWalk, tapTarget, walkTo, type Walk } from './logic/walk.ts';
 import { sounds } from './sounds.ts';
 import { theme } from './theme.ts';
 import './ui/game.css';
@@ -21,16 +22,16 @@ import { openTalk } from './ui/talk-dialog.ts';
 import { titleScreen } from './ui/title-screen.ts';
 import { walkScreen } from './ui/walk-screen.ts';
 import { words } from './ui/words.ts';
-import { createWorld, type World } from './world/world.ts';
+import { createWorld, openRenderer } from './world/world.ts';
 
-let world: World | null = null;
 const kit = createKit({
   config: gameConfig,
   theme,
   sounds,
   save: progressSave,
-  onPause: () => world?.pause(),
-  onResume: () => world?.resume(),
+  // The world is always drawn. passTime sees for itself whether time is standing still.
+  onPause: () => undefined,
+  onResume: () => undefined,
 });
 const { screens, dialogs, hold, speech, readAloud, save } = kit;
 
@@ -45,19 +46,20 @@ let walking = false;
 /** Who the walk is leading to. */
 let visiting: NpcSpot | null = null;
 
-/** Null, with a message on the screen, when this browser cannot draw in 3D. */
-function openWorld(): World | null {
-  try {
-    return createWorld(kit.stage, { onTap: goTo, onFrame: passTime });
-  } catch (error) {
-    console.error(error);
-    screens.show(() => noticeScreen(words.noWorld, readAloud));
-    return null;
-  }
-}
+const renderer = openRenderer();
+const world = renderer && createWorld(renderer, kit.stage, { onTap: goTo, onFrame: passTime });
 
-function goTo(tile: Point): void {
+/** Says that the game is not being kept, whenever that is so. */
+const notKept = text('p', words.notKept, 'not-kept');
+const showKept = () => {
+  notKept.hidden = save.kept;
+};
+/** Words to read aloud, and that note with them when it can be seen. */
+const withNote = (says: string) => (save.kept ? says : `${says} ${words.notKept}`);
+
+function goTo(touched: Point, ground: Point): void {
   if (!walking || hold.held || screens.changing) return;
+  const tile = tapTarget(map, touched, ground);
   visiting = map.npcAt(tile.x, tile.y) ?? null;
   walk = walkTo(walk, map, tile);
   const end = walk.path.at(-1);
@@ -66,7 +68,7 @@ function goTo(tile: Point): void {
 }
 
 function passTime(ms: number): void {
-  if (!walking || screens.changing || isStanding(walk)) return;
+  if (!walking || hold.held || screens.changing || isStanding(walk)) return;
   const step = stepWalk(walk, ms);
   walk = step.walk;
   world!.showWalk(walk);
@@ -106,6 +108,7 @@ function comeHome(door: Point): void {
   world!.showWalk(walk);
   visiting = null;
   save.update(({ game }) => ({ game: game && { ...healAll(game), position: here() } }));
+  showKept();
   openTalk({ dialogs, title: words.home, says: words.healed, readAloud, say: (says) => speech.speak(`${words.home} ${says}`) });
 }
 
@@ -125,6 +128,7 @@ function standIn({ map: id, ...at }: Position, facing?: Point): void {
 /** Remembers where to carry on next time. */
 function savePosition(position: Position): void {
   save.update(({ game }) => ({ game: game && { ...game, position } }));
+  showKept();
 }
 
 const here = (): Position => ({ map: map.def.id, x: walk.at.x, y: walk.at.y });
@@ -132,36 +136,51 @@ const here = (): Position => ({ map: map.def.id, x: walk.at.x, y: walk.at.y });
 function showTitle(): void {
   screens.show(() => {
     walking = false;
-    standIn(save.data.game?.position ?? START);
+    save.refresh();
+    showKept();
+    const { game } = save.data;
+    standIn(game?.position ?? START);
     return titleScreen({
       title: gameConfig.title,
       creatures: starters,
-      hasGame: save.data.game !== null,
-      kept: save.kept,
+      hasGame: game !== null,
+      note: notKept,
       holdMs: theme.motion.holdMs,
-      readAloud,
-      onPlay: () => showArea(save.data.game!.position),
-      onNew: showStarters,
+      readAloud: (says) => readAloud(() => withNote(says())),
+      onPlay: carryOn,
+      onNew: () => showStarters(true),
     });
   });
 }
 
-function showStarters(): void {
+/** Goes on with the game there is, or starts the first one. */
+function carryOn(): void {
+  // Another tab may have started or gone on with it since the title was shown.
+  save.refresh();
+  const { game } = save.data;
+  if (game) showArea(game.position);
+  else showStarters(false);
+}
+
+/** `startingOver` says that the game there is may be replaced. */
+function showStarters(startingOver: boolean): void {
   screens.show(() =>
     starterScreen({
       starters,
       readAloud,
       say: speech.speak,
       onBack: showTitle,
-      onPick: startGame,
+      onPick: (buddy) => startGame(buddy, startingOver),
     }),
   );
 }
 
-function startGame(buddy: SpeciesDef): void {
+function startGame(buddy: SpeciesDef, startingOver: boolean): void {
   if (screens.changing) return;
-  // Someone else's game may be there still.
-  save.keepCopy();
+  save.refresh();
+  if (save.data.game && !startingOver) return carryOn();
+  // The game being replaced may be a brother's or sister's.
+  if (save.data.game) save.keepCopy();
   save.update(() => ({ game: newGame(createCreature(buddy, BUDDY_LEVEL)) }));
   void askToKeep();
   showArea(START, undefined, () => speech.speak(words.setOff(buddy.name)));
@@ -173,18 +192,20 @@ function showArea(position: Position, facing?: Point, onShown?: () => void): voi
     walking = true;
     standIn(position, facing);
     const buddy = CREATURES.species.find(({ id }) => id === save.data.game!.party[0]!.speciesId)!;
-    return walkScreen({ buddy, place: map.def, readAloud, onShown });
+    return walkScreen({
+      buddy,
+      place: map.def,
+      note: notKept,
+      readAloud: (says) => readAloud(() => withNote(says())),
+      onShown,
+    });
   });
   // At once, because the game may be closed before the fade is over.
   if (started) savePosition(position);
 }
 
-world = openWorld();
-if (world) {
-  showTitle();
-  // An iPad may have been held upright since before there was a world to pause.
-  if (hold.held) world.pause();
-}
+if (world) showTitle();
+else screens.show(() => noticeScreen(words.noWorld, readAloud));
 // Closing the game in the middle of a walk. During a fade the next place is saved already.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && walking && !screens.changing) savePosition(here());

@@ -63,6 +63,15 @@
   background: var(--color-panel);
 }
 
+.walk-screen .not-kept {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  width: max-content;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
 /* Fills up from the left while it is held. */
 .hold-button {
   overflow: hidden;

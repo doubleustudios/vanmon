@@ -144,6 +144,12 @@ describe('repairs that keep the game going', () => {
     expect(box).toEqual([]);
   });
 
+  it.each(['box', 'npcsBeaten'])('keeps a copy when %s is not a list', (part) => {
+    const raw = stored((saved) => (saved[part] = { 0: 'something' }));
+    expect(open().data.game).toMatchObject({ [part]: [] });
+    expect(copies()).toEqual([raw]);
+  });
+
   it('gives creatures with missing or repeated ids fresh ones', () => {
     const { party, box } = after((saved) => {
       saved.party[1].uid = saved.party[0].uid;

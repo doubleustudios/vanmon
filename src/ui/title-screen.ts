@@ -11,17 +11,17 @@ export function titleScreen(options: {
   creatures: readonly SpeciesDef[];
   /** Whether there is a game to carry on with. */
   hasGame: boolean;
-  /** False when the browser is not keeping progress. */
-  kept: boolean;
+  /** Says that the game is not being kept, when that is so. */
+  note: HTMLElement;
   holdMs: number;
   readAloud: (words: () => string) => HTMLElement;
-  /** Carries on with the game there is. */
+  /** Carries on with the game there is, or starts the first one. */
   onPlay: () => void;
-  /** Starts over, or for the first time. */
+  /** Starts over. */
   onNew: () => void;
 }): Screen {
-  const spoken = [options.title, words.titleHelp, options.kept ? null : words.notKept].filter(Boolean).join(' ');
-  const play = button({ label: words.play, kind: 'go', icon: 'play', onPress: options.hasGame ? options.onPlay : options.onNew });
+  const spoken = `${options.title}. ${words.titleHelp}`;
+  const play = button({ label: words.play, kind: 'go', icon: 'play', onPress: options.onPlay });
   play.classList.add('play');
 
   const creatures = document.createElement('div');
@@ -36,6 +36,6 @@ export function titleScreen(options: {
       holdButton({ label: words.holdForNew, kind: 'plain', icon: 'again', holdMs: options.holdMs, onPress: options.onNew }),
     );
   }
-  if (!options.kept) element.append(text('p', words.notKept, 'not-kept'));
+  element.append(options.note);
   return { element, focus: play };
 }

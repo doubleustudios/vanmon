@@ -59,7 +59,7 @@ export function createKit<Data, Name extends string>(options: KitOptions<Data, N
   curtain.className = 'curtain';
   stage.root.append(curtain);
 
-  const storage = browserStorage(config.id);
+  const storage = browserStorage();
   const speech = createSpeech();
   const hold = createHold(options.onPause, options.onResume);
   const screens = createScreens({
