@@ -1,5 +1,4 @@
-import { button, iconButton, row, text } from '../kit/parts.ts';
-import { onPress } from '../kit/press.ts';
+import { button, iconButton, makeButton, row, text } from '../kit/parts.ts';
 import type { Screen } from '../kit/screens.ts';
 import { TYPE_ICON } from '../logic/battleText.ts';
 import type { SpeciesDef } from '../logic/creatures.ts';
@@ -18,16 +17,15 @@ export function starterScreen(options: {
   let chosen: SpeciesDef | null = null;
 
   const cards = options.starters.map((species) => {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'button button-plain starter-card';
+    const card = makeButton('button button-plain starter-card', {
+      onPress: () => {
+        choose(species);
+        options.say(words.isThisYourBuddy(species.name));
+      },
+    });
     card.style.setProperty('--card', `var(--type-${species.type})`);
     card.append(creaturePicture(species), text('p', species.name), text('p', TYPE_ICON[species.type]));
     card.setAttribute('aria-label', species.name);
-    onPress(card, () => {
-      choose(species);
-      options.say(words.isThisYourBuddy(species.name));
-    });
     return card;
   });
   const list = document.createElement('div');

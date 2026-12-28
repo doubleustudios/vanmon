@@ -46,6 +46,9 @@ test.describe('sound', () => {
     await named(page, words.play).click();
     await expect(named(page, 'Zappit')).toBeVisible();
     expect((await heard(page)).length).toBeGreaterThan(0);
+    await settled(page);
+    await named(page, 'Zappit').click();
+    expect((await heard(page)).length).toBeGreaterThan(0);
     await named(page, 'Turn sound off').click();
     expect(await volume(page)).toBe(0);
 

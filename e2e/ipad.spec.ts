@@ -26,6 +26,8 @@ test('can be played with only touch', async ({ page, site }) => {
   await page.touchscreen.tap(width * 0.7, height * 0.55);
   await expect.poll(async () => (await savedGame(page))!.position.x).toBeGreaterThan(7);
   await expect(page.locator('canvas')).toHaveCount(1);
+  // Or an iPad would scroll and zoom the page when a finger is dragged.
+  await expect(page.locator('.stage')).toHaveCSS('touch-action', 'none');
 });
 
 test('asks to be turned when held upright, and carries on where it was', async ({ page, site }) => {

@@ -350,6 +350,24 @@ describe('game maps', () => {
     }
   });
 
+  it('every exit leads next to the exit that leads straight back', () => {
+    const near = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= 2;
+    for (const def of Object.values(MAPS)) {
+      for (const exit of def.warps) {
+        const back = MAPS[exit.to]!.warps.some(
+          (other) =>
+            other.to === def.id && near(other, { x: exit.toX, y: exit.toY }) && near(exit, { x: other.toX, y: other.toY }),
+        );
+        expect(back, `${def.id} (${exit.x}, ${exit.y})`).toBe(true);
+      }
+    }
+  });
+
+  it('wakes a wild creature in 15 of 100 steps through tall grass, everywhere there is any', () => {
+    const withGrass = Object.values(MAPS).filter(({ rows }) => rows.join('').includes('"'));
+    expect(withGrass.map(({ id }) => [id, AREAS[id]?.chance])).toEqual([['route', 0.15], ['pond', 0.15], ['valley', 0.15]]);
+  });
+
   it('never leaves anyone stuck, whatever order the trainers are beaten in (no one gets stuck)', () => {
     for (const d of Object.values(MAPS)) {
       expect(entriesOf(d).length, `${d.id}: some way in`).toBeGreaterThan(0);

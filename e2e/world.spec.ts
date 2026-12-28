@@ -119,6 +119,7 @@ test('shadows go along, and are not drawn again when nobody moves', async ({ pag
   // Without shadows, and without the underside of the ground.
   await expect.poll(triangles).toBeLessThan(110_000);
   expect(walking).toBeGreaterThan(150_000);
+  expect(walking).toBeLessThan(220_000);
 });
 
 test('counts the pictures for grown-ups who ask for it', async ({ page, site }) => {
