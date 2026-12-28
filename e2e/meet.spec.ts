@@ -1,15 +1,17 @@
 import type { Page } from '@playwright/test';
 import { words } from '../src/ui/words.ts';
 import { beat, expectLooks, hurtEveryone, savedGame, showArea, where } from './game.ts';
-import { expect, named, open, settled, test } from './site.ts';
+import { expect, named, open, openTitle, pickBuddy, settled, test } from './site.ts';
 
 test.use({ viewport: { width: 1024, height: 768 } });
 
 /** The Gold Kid's face, seen from where the game begins, and the same once standing beside him. */
 const FACE = [826, 330] as const;
 const FACE_BESIDE = [578, 362] as const;
-/** The top of his cap, which is over the tile behind him. */
-const HIS_CAP = [826, 297] as const;
+/** The very top of his cap, which is over the tile behind him. */
+const HIS_CAP = [826, 283] as const;
+/** His speech bubble, with the ground far behind him around it. */
+const HIS_BUBBLE = [826, 262] as const;
 /** The front door of the house, behind the player. */
 const DOOR = [512, 330] as const;
 
@@ -28,7 +30,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('walks up to a trainer, who says hello out loud', async ({ page, site }) => {
-  await open(page, site);
+  await openTitle(page, site);
+  // An iPad only lets a game speak during a tap.
+  expect(await spoken(page)).toEqual([]);
+  await named(page, words.play).click();
+  await pickBuddy(page, 'Sproutle');
   // Gold, once his picture has been turned into blocks.
   await expectLooks(page, [['gold', ...FACE]]);
   await page.mouse.click(...HIS_CAP);
@@ -38,7 +44,7 @@ test('walks up to a trainer, who says hello out loud', async ({ page, site }) =>
   expect(await where(page)).toEqual({ map: 'town', x: 11, y: 4 });
   const hello = "Hi! I'm the Gold Kid! Answer my three math questions, then let's battle!";
   expect((await spoken(page)).at(-1)).toBe(hello);
-  // Silence during the very first tap, which lets an iPad speak from then on.
+  // Silence during the very first tap, after which it may speak at any time.
   expect((await spoken(page))[0]).toBe(' ');
 
   const before = (await spoken(page)).length;
@@ -52,6 +58,11 @@ test('walks up to a trainer, who says hello out loud', async ({ page, site }) =>
   await page.mouse.click(...FACE_BESIDE);
   await expect(talk).toBeVisible();
   expect(await where(page)).toEqual({ map: 'town', x: 11, y: 4 });
+  await named(page, words.okay).click();
+
+  await beat(page, 'gold-kid');
+  await page.mouse.click(...FACE_BESIDE);
+  await expect(talk).toContainText('Hi again!');
 });
 
 test('forgets the trainer when somewhere else is tapped on the way', async ({ page, site }) => {
@@ -88,12 +99,14 @@ test('meets the kid in the gym’s doorway, and the leader only once that kid is
 });
 
 test.describe('without his picture', () => {
-  test.use({ allowedProblems: /picture|ERR_FAILED/ });
+  test.use({ allowedProblems: /picture|ERR_FAILED/, serviceWorkers: 'block' });
 
-  test('the Gold Kid can still be talked to, and is there once the picture arrives', async ({ page, site }) => {
+  test('the Gold Kid can still be talked to, and is there once the picture arrives', async ({ page, site, problems }) => {
     await page.route('**/gold-kid.svg', (route) => route.abort());
     await open(page, site);
-    await page.mouse.click(820, 345);
+    expect(problems.join()).toContain('No picture of the person at 12, 4');
+    await expectLooks(page, [['cream', ...HIS_BUBBLE]]);
+    await page.mouse.click(...HIS_BUBBLE);
     await expect(page.getByRole('dialog', { name: 'The Gold Kid' })).toBeVisible();
     await named(page, words.okay).click();
     await page.unroute('**/gold-kid.svg');
