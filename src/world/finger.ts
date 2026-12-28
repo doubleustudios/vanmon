@@ -10,11 +10,11 @@ export interface FingerEvents {
 
 /**
  * Tells taps from drags. Every finger can tap, so a thumb resting on the edge
- * of an iPad is no bother, and not when it lifts after another finger has
- * tapped. The first one to move turns, until it lifts.
+ * of an iPad is no bother, and is no tap itself once a later finger has tapped. The first one to move turns, until it lifts.
  */
 export function watchFinger(element: HTMLElement, { onTap, onTurn }: FingerEvents): void {
-  const still = new Map<number, { x: number; y: number }>();
+  /** The fingers that have not moved, in the order they came down. */
+  const still = new Map<number, { x: number; y: number; resting: boolean }>();
   let turning: { id: number; x: number } | null = null;
 
   element.addEventListener('pointerdown', (event) => {
@@ -24,7 +24,7 @@ export function watchFinger(element: HTMLElement, { onTap, onTurn }: FingerEvent
       still.clear();
       turning = null;
     }
-    still.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    still.set(event.pointerId, { x: event.clientX, y: event.clientY, resting: false });
     // Keeps following a finger that slides over a button or off the edge.
     element.setPointerCapture(event.pointerId);
   });
@@ -40,12 +40,18 @@ export function watchFinger(element: HTMLElement, { onTap, onTurn }: FingerEvent
   });
   const lift = (id: number) => {
     if (turning?.id === id) turning = null;
-    return still.delete(id);
+    still.delete(id);
   };
   element.addEventListener('pointerup', (event) => {
-    if (!lift(event.pointerId)) return;
-    still.clear();
-    onTap(event.clientX, event.clientY);
+    const spot = still.get(event.pointerId);
+    if (spot && !spot.resting) {
+      for (const [id, earlier] of still) {
+        if (id === event.pointerId) break;
+        earlier.resting = true;
+      }
+      onTap(event.clientX, event.clientY);
+    }
+    lift(event.pointerId);
   });
   element.addEventListener('pointercancel', (event) => lift(event.pointerId));
 }

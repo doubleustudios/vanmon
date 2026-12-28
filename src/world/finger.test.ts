@@ -48,6 +48,22 @@ describe('watchFinger', () => {
     expect(onTap).toHaveBeenCalledExactlyOnceWith(300, 300);
   });
 
+  it('hears the later of two fingers, also when the first one lifts just before it', () => {
+    send('pointerdown', 10, 700, 1);
+    send('pointerdown', 300, 300, 2);
+    send('pointerup', 10, 700, 1);
+    send('pointerup', 300, 300, 2);
+    expect(onTap).toHaveBeenLastCalledWith(300, 300);
+  });
+
+  it('can still turn with a thumb that rested through a tap', () => {
+    send('pointerdown', 10, 700, 1);
+    send('pointerdown', 300, 300, 2);
+    send('pointerup', 300, 300, 2);
+    send('pointermove', 60, 700, 1);
+    expect(onTurn).toHaveBeenCalledExactlyOnceWith(50);
+  });
+
   it('forgets a resting finger that was lifted and nobody said so', () => {
     send('pointerdown', 100, 100, 1);
     send('pointerdown', 200, 200, 2);

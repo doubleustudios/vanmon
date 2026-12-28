@@ -91,26 +91,23 @@ test('everything is drawn again after the iPad took the graphics away', async ({
 
 test('shadows go along, and are not drawn again when nobody moves', async ({ page, site }) => {
   await page.addInitScript(() => {
-    const drawn = { triangles: 0, pictures: 0 };
+    const drawn = { triangles: 0 };
     Object.assign(window, { drawn });
     const draw = WebGL2RenderingContext.prototype.drawElements;
     WebGL2RenderingContext.prototype.drawElements = function (mode, count, ...rest) {
       drawn.triangles += count / 3;
       draw.call(this, mode, count, ...rest);
     };
-    const next = () => {
-      drawn.pictures += 1;
-      requestAnimationFrame(next);
-    };
-    next();
   });
   /** How much is drawn for one picture. */
   const triangles = () =>
     page.evaluate(async () => {
-      const { drawn } = window as unknown as { drawn: { triangles: number; pictures: number } };
-      Object.assign(drawn, { triangles: 0, pictures: 0 });
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      return drawn.triangles / drawn.pictures;
+      const { drawn } = window as unknown as { drawn: { triangles: number } };
+      const picture = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      await picture();
+      drawn.triangles = 0;
+      for (let count = 0; count < 4; count += 1) await picture();
+      return drawn.triangles / 4;
     });
   await open(page, site);
   // Straight down, so the player faces the camera at the end.

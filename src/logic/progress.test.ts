@@ -180,11 +180,20 @@ it.each<[string, (saved: any) => void]>([
   ['a Book that is not one', (saved) => (saved.book = ['firey'])],
   ['a trainer’s name that is not text', (saved) => (saved.npcsBeaten = [7])],
   ['a place that is not on the map', (saved) => (saved.position.map = 'moon')],
+  ['more XP than a level can have here', (saved) => (saved.party[0].xp = 9999)],
+  ['something new about a place', (saved) => (saved.position.floor = 2)],
   ['something new about the game', (saved) => (saved.badges = 1)],
   ['something new about a creature', (saved) => (saved.box[0].hat = 'red')],
 ])('keeps a copy of a save with %s', (_what, edit) => {
   const raw = stored(edit);
   expect(open().data.game!.party).toHaveLength(2);
+  expect(copies()).toEqual([raw]);
+});
+
+it.each([null, game()])('keeps a copy of a save with something new beside the game', (state) => {
+  const raw = JSON.stringify({ version: 1, data: { game: state, settings: {} } });
+  localStorage.setItem(KEY, raw);
+  expect(open().data.game).toEqual(state);
   expect(copies()).toEqual([raw]);
 });
 

@@ -51,12 +51,15 @@ describe('createPeek', () => {
     vi.mocked(loadFigure).mockResolvedValue(figure());
     void peek.show({ x: 5, y: 3 }, { x: 4, y: 3 }, 'torch-guy.svg').then(gone);
     await soon();
-    peek.move(1000, 0.7);
+    peek.move(100, 0.7);
+    peek.move(900, 0.7);
+    expect(scene.children[0]!.scale.y).toBeCloseTo(0.5);
     peek.move(2000, 0.7);
     expect(seen()).toEqual(new Vector3(5.5, 0, 3.5));
     expect(scene.children[0]!.rotation.y).toBe(0.7);
     peek.move(0, 0);
     expect(seen()!.x).toBeGreaterThan(5.8);
+    expect(seen()!.y).toBeGreaterThan(0.5);
     expect(seen()!.z).toBe(3.5);
     await soon();
     expect(gone).not.toHaveBeenCalled();

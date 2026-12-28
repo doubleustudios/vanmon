@@ -230,6 +230,17 @@ describe('openSave', () => {
     expect(JSON.parse(readCopies('my-game', localStorage).at(-1)!).data.coins).toBe(3);
   });
 
+  it('keeps a copy of progress it could not save when another tab saves something else', () => {
+    const full = fullStorage();
+    const save = openSave('my-game', definition, full);
+    save.update((data) => ({ ...data, coins: 9 }));
+    full.room = true;
+    openSave('my-game', definition, localStorage).update(() => ({ level: 5, coins: 5 }));
+    save.refresh();
+    expect(save.data).toEqual({ level: 5, coins: 5 });
+    expect(JSON.parse(readCopies('my-game', localStorage)[0]!).data.coins).toBe(9);
+  });
+
   it('goes on from what another tab saved, also when the room has run out since', () => {
     const full = fullStorage();
     full.room = true;

@@ -74,6 +74,8 @@ test('a creature stays behind when the player leaves', async ({ page, site }) =>
   await open(page, site);
   await walkThroughGrass(page, 0.1);
   await expectLooks(page, [['flame', 577, 380]]);
+  // Time stands still, so it cannot have gone by itself.
+  await pause(page);
   await showArea(page, { map: 'valley', x: 7, y: 7 });
   await settled(page);
   await expect(page.getByRole('status')).toHaveCount(0);

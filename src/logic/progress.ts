@@ -30,7 +30,7 @@ export const defineProgress = (
   // An update may take away or move what a save speaks of. The game goes on with the rest.
   repair: (data) => {
     if (!isRecord(data)) throw new Error('not a save');
-    if (data.game === null) return { data, lost: false };
+    if (data.game === null) return { data, lost: hasMore(data, { game: null }) };
     const { game, lost } = repairGame(data.game, creatures, maps);
     return { data: { game }, lost: lost || hasMore(data, { game }) };
   },
@@ -57,8 +57,8 @@ function repairGame(
   const keep = (list: unknown[]) =>
     list.flatMap((creature) => {
       const fixed = repairCreature(creature, species, seenUids);
-      // A level above this version's cap goes down to the cap.
-      if (!fixed || hasMore(creature as Creature & Record<string, unknown>, fixed) || fixed.level !== (creature as Creature).level) lost = true;
+      // A level or XP above what this version allows goes down to that.
+      if (!fixed || hasMore(creature as Creature & Record<string, unknown>, fixed) || fixed.level !== (creature as Creature).level || fixed.xp < (creature as Creature).xp) lost = true;
       return fixed ? [fixed] : [];
     });
   const party = keep(saved.party);
@@ -83,7 +83,9 @@ function repairGame(
   const beaten = listOf(saved.npcsBeaten);
   const npcsBeaten = [...new Set(beaten.filter((id): id is string => typeof id === 'string' && id.length > 0))];
   if (beaten.some((id) => typeof id !== 'string')) lost = true;
-  if (isRecord(saved.position) && !Object.hasOwn(maps, String(saved.position.map))) lost = true;
+  if (isRecord(saved.position)) {
+    if (!Object.hasOwn(maps, String(saved.position.map)) || hasMore(saved.position, START)) lost = true;
+  }
   const game = { party, box, book, position: repairPosition(saved.position, maps, npcsBeaten), npcsBeaten };
   return { game, lost: lost || hasMore(saved, game) };
 }

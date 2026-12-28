@@ -112,6 +112,8 @@ export function openSave<Data>(
     // When there is no room to save, what is here is ahead of what is there.
     if (latest === null || latest === seen) return;
     seen = latest;
+    // What could not be saved here is about to make way.
+    if (failing) copy(asText());
     const result = readSave(latest, definition);
     // It could be read when this tab opened, so a later version of the game made
     // it. Leave it alone: that version still can.
