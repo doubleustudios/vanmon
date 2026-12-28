@@ -80,8 +80,11 @@ const toLinear = (channel: number) => {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
 
-/** The outside of all the blocks. One block is 1 x 1 x 1; sides that touch another block are skipped. */
-export function meshVoxels(grid: VoxelGrid): VoxelMesh {
+/**
+ * The outside of all the blocks. One block is 1 x 1 x 1; sides that touch another block are skipped.
+ * `onFloor` also skips the underside of the lowest blocks, for what is only ever seen from above.
+ */
+export function meshVoxels(grid: VoxelGrid, onFloor = false): VoxelMesh {
   const mesh: VoxelMesh = { positions: [], normals: [], colors: [], indices: [] };
   const filled = (x: number, y: number, z: number) => (grid.get(x, y, z) === null ? 0 : 1);
 
@@ -119,6 +122,7 @@ export function meshVoxels(grid: VoxelGrid): VoxelMesh {
         if (color === null) continue;
         const rgb: Triple = [toLinear(color >> 16), toLinear((color >> 8) & 255), toLinear(color & 255)];
         for (const side of SIDES) {
+          if (onFloor && y === 0 && side.out[1] < 0) continue;
           if (!filled(x + side.out[0], y + side.out[1], z + side.out[2])) addSide(x, y, z, side, rgb);
         }
       }

@@ -18,6 +18,9 @@ export const words = {
   home: 'Home sweet home!',
   healed: 'Everyone feels great! 💖',
 
+  /** Only for grown-ups, with ?fps in the address. */
+  frameRate: (now: number, slowest: number) => `${now} fps, slowest ${slowest}`,
+
   wildPeeks: (name: string) => `Look! A wild ${name}!`,
 
   youAreHere: (place: string, buddy: string) => `You are in ${place} with ${buddy}.`,

@@ -13,6 +13,17 @@ describe('meshVoxels', () => {
     expect(faces(g)).toBe(10);
   });
 
+  it('leaves out only the underside of the lowest blocks for what stands on the floor', () => {
+    const g = new VoxelGrid(3, 3, 1);
+    g.box(0, 0, 0, 0, 1, 0, 0xff0000);
+    g.set(2, 2, 0, 0xff0000); // in the air, where its underside casts a shadow
+    expect(faces(g)).toBe(16);
+    const { normals, positions, indices } = meshVoxels(g, true);
+    expect(indices.length / 6).toBe(15);
+    const undersides = normals.flatMap((n, i) => (i % 3 === 1 && n === -1 ? [positions[i]!] : []));
+    expect(new Set(undersides)).toEqual(new Set([2]));
+  });
+
   it('points every triangle outwards, so none are invisible from outside', () => {
     // A block standing on a floor: its shadowed corners make both ways of cutting a square happen.
     const g = new VoxelGrid(3, 2, 3);

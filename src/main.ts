@@ -18,6 +18,7 @@ import { theme } from './theme.ts';
 import './ui/game.css';
 import { noticeScreen } from './ui/notice-screen.ts';
 import { creatureUrl, trainerPicture, trainerUrl } from './ui/pictures.ts';
+import { showFrameRate } from './ui/frame-rate.ts';
 import { starterScreen } from './ui/starter-screen.ts';
 import { openTalk } from './ui/talk-dialog.ts';
 import { titleScreen } from './ui/title-screen.ts';
@@ -263,6 +264,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && walking && !screens.changing) savePosition(here());
 });
 keepOffline();
+if (new URLSearchParams(location.search).has('fps')) showFrameRate(kit.stage.ui);
 
 // Lets the browser tests in e2e/ look inside. Left out of the real build.
 if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {

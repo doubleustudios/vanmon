@@ -62,14 +62,6 @@ test('time stands still while paused, but every change still shows', async ({ pa
   await page.waitForTimeout(500);
   expect(await where(page)).toEqual(before);
 
-  // The iPad takes the graphics away from an app at the back, and gives them back later.
-  await page.evaluate(async () => {
-    const context = document.querySelector('canvas')!.getContext('webgl2')!;
-    const graphics = context.getExtension('WEBGL_lose_context')!;
-    graphics.loseContext();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    graphics.restoreContext();
-  });
   await showArea(page, { map: 'town', x: 7, y: 5 });
   await settled(page);
   await expectHomeTown(page);
@@ -81,6 +73,27 @@ test('time stands still while paused, but every change still shows', async ({ pa
   expect(await where(page)).toEqual({ map: 'town', x: 7, y: 5 });
   await page.mouse.click(...EXIT);
   await expect.poll(async () => (await where(page)).map).toBe('route');
+});
+
+test('everything is drawn again after the iPad took the graphics away', async ({ page, site }) => {
+  await open(page, site);
+  await expectHomeTown(page);
+  // It does so with an app at the back, and gives them back later.
+  await page.evaluate(async () => {
+    const context = document.querySelector('canvas')!.getContext('webgl2')!;
+    const graphics = context.getExtension('WEBGL_lose_context')!;
+    graphics.loseContext();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    graphics.restoreContext();
+  });
+  await expectHomeTown(page);
+});
+
+test('counts the pictures for grown-ups who ask for it', async ({ page, site }) => {
+  await open(page, site);
+  await expect(page.getByText(/fps/)).toHaveCount(0);
+  await page.goto(`${page.url()}?fps`);
+  await expect(page.getByText(/^\d+ fps, slowest \d+$/)).toBeVisible();
 });
 
 test('a ring shows where a tap leads, and goes away', async ({ page, site }) => {

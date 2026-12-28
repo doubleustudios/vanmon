@@ -30,6 +30,7 @@ import { buildKid } from './kid.ts';
 import { blockMaterial, toGeometry, toModel } from './models.ts';
 import { createPeek } from './peek.ts';
 import { createPeople, type Person } from './people.ts';
+import { watchShadows } from './shadows.ts';
 import { buildSign, removeSign } from './sign.ts';
 
 /** How tall the player stands, in map tiles. Everything below is in map tiles too. */
@@ -48,7 +49,7 @@ const BOB = 0.1;
 const MARKER_MS = 500;
 /** A pause, such as another app in front, must not make anyone jump ahead. */
 const LONGEST_FRAME_MS = 100;
-/** Sharper than this costs an iPad a lot and cannot be seen. */
+/** As sharp as an iPad. Phones that ask for more would draw twice as much, for no difference anyone can see. */
 const SHARPEST = 2;
 
 /** The block world on the screen. It draws, and leaves the rules to src/logic. */
@@ -89,6 +90,9 @@ const standOn = (object: Object3D, { x, y }: Point, height = 0) => object.positi
 
 export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFrame }: WorldEvents): World {
   renderer.shadowMap.enabled = true;
+  // Only when something moves, see below, or when the browser has thrown the shadows away.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.domElement.addEventListener('webglcontextrestored', () => (renderer.shadowMap.needsUpdate = true));
   stage.canvasHost.append(renderer.domElement);
 
   const scene = new Scene();
@@ -173,6 +177,7 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
     },
   });
 
+  const shadowsMoved = watchShadows(scene);
   let last = performance.now();
   renderer.setAnimationLoop(() => {
     const now = performance.now();
@@ -185,6 +190,7 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
     people.move(ms, around);
     wild.move(ms, around);
     for (const sign of signs) sign.rotation.y = around;
+    if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
   });
 
@@ -199,7 +205,7 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
   return {
     showArea(map, inIt) {
       land.geometry.dispose();
-      land.geometry = toGeometry(buildArea(map));
+      land.geometry = toGeometry(buildArea(map), true);
       land.geometry.translate(0, -GROUND, 0);
       land.geometry.scale(1 / VOXELS, 1 / VOXELS, 1 / VOXELS);
       signs.forEach(removeSign);
