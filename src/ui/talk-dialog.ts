@@ -15,6 +15,8 @@ export function openTalk(options: {
   say: (words: string) => void;
 }): void {
   const { dialogs, title, says, spoken = says, picture, readAloud, say } = options;
+  const okay = button({ label: words.okay, kind: 'go', icon: 'check', onPress: () => dialog.close() });
+  okay.dataset.autofocus = '';
   const dialog = dialogs.open({
     title,
     content: [
@@ -22,7 +24,7 @@ export function openTalk(options: {
       text('p', says),
       row(
         readAloud(() => spoken),
-        button({ label: words.okay, kind: 'go', icon: 'check', onPress: () => dialog.close() }),
+        okay,
       ),
     ],
   });

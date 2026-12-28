@@ -15,7 +15,10 @@ export default defineConfig({
   projects: [
     {
       name: 'computer',
+      testIgnore: 'ipad.spec.ts',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } },
     },
+    // Safari's own engine, with an iPad's screen and only touch.
+    { name: 'ipad', testMatch: 'ipad.spec.ts', use: { ...devices['iPad (gen 7) landscape'] } },
   ],
 });

@@ -2,6 +2,8 @@
 
 Walk through a world of blocks and meet the creatures our kids drew.
 
+Tap where you want to go, and drag to look around. Tap a trainer to talk to them, go home to feel better, and look out for wild creatures in the tall grass.
+
 Made from the W Studios game starter with [Three.js](https://threejs.org), TypeScript and Vite.
 
 ## Play it here
@@ -29,7 +31,7 @@ On an iPad, open the game's address in Safari, tap **Share**, then **Add to Home
 | `npm run icons` | Remakes the app icons from `public/icons/icon.svg` |
 | `npm run sounds` | Remakes the sound effects from `scripts/make-sounds.mjs` |
 
-While `npm run dev` is running, `/showcase.html` shows every button, panel and icon.
+While `npm run dev` is running, `/showcase.html` shows every button, panel and icon. With `?fps` after the game's address it shows how smoothly it runs.
 
 `CLAUDE.md` says where everything belongs.
 

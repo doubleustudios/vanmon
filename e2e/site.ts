@@ -94,7 +94,7 @@ export const test = base.extend<{ site: Site; problems: string[]; allowedProblem
 });
 export { expect };
 
-export const named = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+export const named = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 /** Waits until the screen has finished fading in. */
 export const settled = (page: Page) => expect(page.locator('.curtain')).not.toHaveClass(/is-moving/);
 
