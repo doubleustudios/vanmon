@@ -21,8 +21,8 @@ export interface SaveDefinition<Data> {
 /**
  * new: nothing was saved. loaded: read as it was. upgraded: from an older
  * version. reset: it could not be read, so a copy was kept and the game starts
- * fresh. newer: a later version of the game made it, so it is left alone, and
- * nothing is kept until that version is back.
+ * fresh. newer: a later version or build of the game made it and this one cannot
+ * read all of it, so it is left alone, and nothing is kept until that one is back.
  */
 export type SaveStatus = 'new' | 'loaded' | 'upgraded' | 'reset' | 'newer';
 
@@ -36,7 +36,7 @@ export interface Save<Data> {
   /** Takes in what another tab has saved since, for a moment when that matters. */
   refresh(): void;
   /**
-   * Keeps a copy of what is saved now. Call it before replacing someone's whole
+   * Keeps a copy of the progress so far. Call it before replacing someone's whole
    * game. If there is no room for the copy, nothing is saved from then on.
    */
   keepCopy(): void;
@@ -58,11 +58,16 @@ export function readCopies(id: string, storage: TextStorage): string[] {
   return [raw];
 }
 
-/** Opens `<id>.save`. Never throws because of what the browser holds. */
+/**
+ * Opens `<id>.save`. Never throws because of what the browser holds.
+ * `build` is when this copy of the game was made, and goes up with every build.
+ * It tells a save that is damaged from one that a newer copy made.
+ */
 export function openSave<Data>(
   id: string,
   definition: SaveDefinition<Data>,
   storage: TextStorage | null,
+  build = 0,
 ): Save<Data> {
   const key = `${id}.save`;
   let status: SaveStatus = 'new';
@@ -83,9 +88,10 @@ export function openSave<Data>(
       return false;
     }
   };
+  const asText = () => JSON.stringify({ version: definition.version, build, data });
   const write = () => {
     if (closed) return;
-    const raw = JSON.stringify({ version: definition.version, data });
+    const raw = asText();
     failing = !attempt((to) => to.setItem(key, raw));
     if (!failing) seen = raw;
   };
@@ -117,14 +123,13 @@ export function openSave<Data>(
   seen = raw;
   if (raw !== null) {
     const result = readSave(raw, definition);
-    if (typeof result === 'object') {
-      data = result.data;
-      status = result.upgraded ? 'upgraded' : 'loaded';
-    } else {
-      status = result === 'newer' ? 'newer' : 'reset';
-    }
+    const whole = typeof result === 'object' && !result.lost;
+    if (typeof result === 'object') data = result.data;
+    if (result === 'newer' || (!whole && buildOf(raw) > build)) status = 'newer';
+    else if (result === 'damaged') status = 'reset';
+    else status = result.upgraded ? 'upgraded' : 'loaded';
     // Without a copy, saving now would destroy the only one there is.
-    if ((typeof result === 'string' || result.lost) && !copy(raw)) closed = true;
+    if (!whole && !copy(raw)) closed = true;
     // An old copy of the game can open once more after a new one has saved, for
     // example with no network. It must not write over that progress.
     if (status === 'newer') closed = true;
@@ -153,10 +158,22 @@ export function openSave<Data>(
     },
     refresh,
     keepCopy() {
-      const latest = closed ? null : read();
+      if (closed) return;
+      // When saving fails, the newest progress is only here.
+      const latest = failing ? asText() : read();
       if (latest !== null && !copy(latest)) closed = true;
     },
   };
+}
+
+/** Which build of the game made a save. 0 when it does not say. */
+function buildOf(raw: string): number {
+  try {
+    const { build } = JSON.parse(raw) as { build?: unknown };
+    return typeof build === 'number' ? build : 0;
+  } catch {
+    return 0;
+  }
 }
 
 function readSave<Data>(

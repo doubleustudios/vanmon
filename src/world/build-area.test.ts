@@ -3,7 +3,7 @@ import { MAPS } from '../data/maps.ts';
 import { toColorNumber } from '../kit/theme-css.ts';
 import { parseMap } from '../logic/map.ts';
 import { blockColors } from '../theme.ts';
-import { buildArea, GROUND, VOXELS } from './build-area.ts';
+import { buildArea, buildingAt, GROUND, roofTop, VOXELS } from './build-area.ts';
 
 const WALL_TOP = 10;
 
@@ -82,5 +82,16 @@ describe.each(Object.values(MAPS))('buildArea: $name', (def) => {
     const others = tiles.filter((tile) => !isBuilding(tile) && tile.kind !== 'tree');
     expect(wrong(tiles.filter(isBuilding), roofed)).toEqual([]);
     expect(wrong(others, (tile) => !roofed(tile))).toEqual([]);
+  });
+
+  it('knows how high each roof is, for the sign on top of it', () => {
+    const ridge = (tile: Tile) => {
+      const { back, front } = buildingAt(map, tile);
+      const top = roofTop(front - back + 1);
+      const z = ((back + front + 1) / 2) * VOXELS;
+      const filled = (height: number) => area.get(tile.x * VOXELS + 4, GROUND + height, z) !== null;
+      return filled(top - 1) && !filled(top);
+    };
+    expect(wrong(tiles.filter(({ kind }) => kind === 'house' || kind === 'door'), ridge)).toEqual([]);
   });
 });

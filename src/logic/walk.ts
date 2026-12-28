@@ -33,11 +33,13 @@ export const isStanding = (walk: Walk): boolean => !walk.next && walk.path.lengt
 /**
  * The tile a tap means. `touched` is what the finger landed on, and `ground` the
  * tile it would have been without anything standing in between. They differ when
- * a tree or a building is in front; an exit can still be reached then.
+ * a tree or a building is in front; an exit or the door of home can still be reached then.
  */
 export function tapTarget(map: GameMap, touched: Point, ground: Point): Point {
   const hidden = !map.isWalkable(touched.x, touched.y) && !map.npcAt(touched.x, touched.y);
-  return hidden && map.warpAt(ground.x, ground.y) ? ground : touched;
+  const { home } = map.def;
+  const isDoor = map.warpAt(ground.x, ground.y) || (home?.x === ground.x && home.y === ground.y);
+  return hidden && isDoor ? ground : touched;
 }
 
 /** Heads for a tapped tile, or the nearest one that can be walked to. A step under way is finished first. */

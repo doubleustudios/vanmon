@@ -33,7 +33,7 @@ describe('openSave', () => {
     const first = openSave('my-game', definition, localStorage);
     expect(first.status).toBe('new');
     first.update((data) => ({ ...data, coins: 5 }));
-    expect(stored()).toEqual({ version: 3, data: { level: 1, coins: 5 } });
+    expect(stored()).toEqual({ version: 3, build: 0, data: { level: 1, coins: 5 } });
 
     const second = openSave('my-game', definition, localStorage);
     expect(second.status).toBe('loaded');
@@ -45,7 +45,7 @@ describe('openSave', () => {
     const fromOne = openSave('my-game', definition, localStorage);
     expect(fromOne.status).toBe('upgraded');
     expect(fromOne.data).toEqual({ level: 4, coins: 0 });
-    expect(stored()).toEqual({ version: 3, data: { level: 4, coins: 0 } });
+    expect(stored()).toEqual({ version: 3, build: 0, data: { level: 4, coins: 0 } });
 
     put({ version: 2, data: { stage: 6, gold: 9 } });
     expect(openSave('my-game', definition, localStorage).data).toEqual({ level: 6, coins: 9 });
@@ -165,6 +165,80 @@ describe('openSave', () => {
     save.update((data) => ({ ...data, level: 2 }));
     expect(localStorage.getItem('my-game.save')).toBe(raw);
     expect(save.kept).toBe(false);
+  });
+
+  describe('and a save that a newer build of the game made', () => {
+    const strict: SaveDefinition<Data> = {
+      ...definition,
+      // This build knows nothing above level 20.
+      repair: (data) => {
+        const { level, coins } = data as Data;
+        if (level > 90) throw new Error('nothing to be made of it');
+        return { data: { level: Math.min(20, level), coins }, lost: level > 20 };
+      },
+    };
+    const openStrict = (build: number) => openSave('my-game', strict, localStorage, build);
+    const save = (level: number, build: number) =>
+      openSave('my-game', definition, localStorage, build).update(() => ({ level, coins: 1 }));
+
+    it('leaves it alone when it can only read a part, and goes on with that', () => {
+      save(60, 200);
+      const old = openStrict(100);
+      expect(old).toMatchObject({ status: 'newer', kept: false, data: { level: 20, coins: 1 } });
+      old.update((data) => ({ ...data, coins: 2 }));
+      expect(old.data.coins).toBe(2);
+      expect(stored()).toEqual({ version: 3, build: 200, data: { level: 60, coins: 1 } });
+    });
+
+    it('leaves it alone when it can make nothing of it', () => {
+      save(95, 200);
+      const old = openStrict(100);
+      expect(old).toMatchObject({ status: 'newer', kept: false });
+      old.update((data) => data);
+      expect(stored().data.level).toBe(95);
+    });
+
+    it('goes on as always when it can read everything', () => {
+      save(15, 200);
+      const old = openStrict(100);
+      expect(old).toMatchObject({ status: 'loaded', kept: true });
+      old.update((data) => ({ ...data, coins: 2 }));
+      expect(stored()).toEqual({ version: 3, build: 100, data: { level: 15, coins: 2 } });
+    });
+
+    it('mends one from the same build or an older one', () => {
+      save(60, 100);
+      expect(openStrict(100)).toMatchObject({ status: 'loaded', kept: true });
+      expect(readCopies('my-game', localStorage)).toHaveLength(1);
+    });
+  });
+
+  it('goes on from the newest progress when the room runs out part of the way through', () => {
+    const full = fullStorage();
+    full.room = true;
+    const save = openSave('my-game', definition, full);
+    save.update((data) => ({ ...data, coins: 1 }));
+    full.room = false;
+    save.update((data) => ({ ...data, coins: data.coins + 1 }));
+    save.update((data) => ({ ...data, coins: data.coins + 1 }));
+    expect(save.data.coins).toBe(3);
+    expect(save.kept).toBe(false);
+
+    // Someone starts over once there is room: the copy has everything.
+    full.room = true;
+    save.keepCopy();
+    expect(JSON.parse(readCopies('my-game', localStorage).at(-1)!).data.coins).toBe(3);
+  });
+
+  it('goes on from what another tab saved, also when the room has run out since', () => {
+    const full = fullStorage();
+    full.room = true;
+    const save = openSave('my-game', definition, full);
+    full.room = false;
+    openSave('my-game', definition, localStorage).update(() => ({ level: 5, coins: 5 }));
+    save.update((data) => ({ ...data, coins: data.coins + 1 }));
+    save.update((data) => ({ ...data, coins: data.coins + 1 }));
+    expect(save.data).toEqual({ level: 5, coins: 7 });
   });
 
   it('takes in what another tab saved when asked', () => {

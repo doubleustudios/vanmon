@@ -31,6 +31,9 @@ test('picks a buddy, and carries on with it in the same place next time', async 
   await pickBuddy(page, 'Zappit');
   expect((await savedGame(page))!.party.map(({ speciesId, level }) => [speciesId, level])).toEqual([['zappit', 5]]);
   expect(await page.evaluate(() => (window as { askedToKeep?: boolean }).askedToKeep)).toBe(true);
+  // When this copy of the game was made, so that an older copy leaves the save alone.
+  const { build } = await page.evaluate(() => JSON.parse(localStorage.getItem('vanmon.save')!));
+  expect(build).toBeGreaterThan(Date.now() - 24 * 60 * 60_000);
 
   // One tap to the right, and wait until the walk is over.
   await page.mouse.click(700, 420);
@@ -107,6 +110,20 @@ test('does not start over a game that began in another tab', async ({ page, cont
   expect(await savedGame(page)).toEqual(saved);
 });
 
+test('does not start over a game that began in another tab while picking a buddy', async ({ page, context, site }) => {
+  await openTitle(page, site);
+  await named(page, words.play).click();
+  await expect(named(page, 'Zappit')).toBeVisible();
+  const other = await context.newPage();
+  await open(other, site);
+  const saved = await savedGame(other);
+
+  await named(page, 'Zappit').click();
+  await named(page, words.yes).click();
+  await expect(page.locator('.place-card img')).toHaveAttribute('src', /\/sproutle\.svg$/);
+  expect(await savedGame(page)).toEqual(saved);
+});
+
 /** Makes every try to save fail, as on an iPad with no room left, until `room` is true. */
 const fillUp = () => {
   const setItem = Storage.prototype.setItem;
@@ -119,12 +136,17 @@ const fillUp = () => {
 test('goes on with the saved game when the iPad is full, says so, and saves once it can', async ({ page, site }) => {
   await open(page, site);
   await page.addInitScript(fillUp);
+  await page.addInitScript(() => {
+    speechSynthesis.speak = ({ text }) => Object.assign(window, { spoken: text });
+  });
   await openTitle(page, site);
   await expect(page.getByText(words.notKept)).toBeVisible();
   await named(page, words.play).click();
   await expect(page.getByText('Home Town')).toBeVisible();
   await expect(page.getByText(words.notKept)).toBeVisible();
   await settled(page);
+  await named(page, 'Read aloud').click();
+  expect(await page.evaluate(() => (window as { spoken?: string }).spoken)).toContain(words.notKept);
 
   await page.evaluate(() => Object.assign(window, { room: true }));
   await page.mouse.click(700, 420);

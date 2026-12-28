@@ -10,7 +10,8 @@ export interface FingerEvents {
 
 /**
  * Tells taps from drags. Every finger can tap, so a thumb resting on the edge
- * of an iPad is no bother. The first one to move turns, until it lifts.
+ * of an iPad is no bother, and not when it lifts after another finger has
+ * tapped. The first one to move turns, until it lifts.
  */
 export function watchFinger(element: HTMLElement, { onTap, onTurn }: FingerEvents): void {
   const still = new Map<number, { x: number; y: number }>();
@@ -42,7 +43,9 @@ export function watchFinger(element: HTMLElement, { onTap, onTurn }: FingerEvent
     return still.delete(id);
   };
   element.addEventListener('pointerup', (event) => {
-    if (lift(event.pointerId)) onTap(event.clientX, event.clientY);
+    if (!lift(event.pointerId)) return;
+    still.clear();
+    onTap(event.clientX, event.clientY);
   });
   element.addEventListener('pointercancel', (event) => lift(event.pointerId));
 }

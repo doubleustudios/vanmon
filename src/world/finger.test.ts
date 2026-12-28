@@ -40,6 +40,23 @@ describe('watchFinger', () => {
     expect(onTap).toHaveBeenCalledExactlyOnceWith(301, 300);
   });
 
+  it('does not take a resting thumb for a tap when it lifts later', () => {
+    send('pointerdown', 10, 700, 1);
+    send('pointerdown', 300, 300, 2);
+    send('pointerup', 300, 300, 2);
+    send('pointerup', 10, 700, 1);
+    expect(onTap).toHaveBeenCalledExactlyOnceWith(300, 300);
+  });
+
+  it('forgets a resting finger that was lifted and nobody said so', () => {
+    send('pointerdown', 100, 100, 1);
+    send('pointerdown', 200, 200, 2);
+    // The first finger of a new touch, so neither of those can still be there.
+    send('pointerdown', 300, 300, 1);
+    send('pointerup', 200, 200, 2);
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
   it('turns with only one finger at a time', () => {
     send('pointerdown', 100, 100, 1);
     send('pointerdown', 300, 300, 2);

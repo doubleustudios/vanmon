@@ -91,7 +91,7 @@ export function createKit<Data, Name extends string>(options: KitOptions<Data, N
     hold,
     sound,
     speech,
-    save: openSave(config.id, options.save, storage),
+    save: openSave(config.id, options.save, storage, Number(import.meta.env.BUILT ?? 0)),
     readAloud,
     quiz: (quizOptions) => openQuiz({ dialogs, readAloud, onRight: () => sound.play('collect') }, quizOptions),
   };

@@ -174,6 +174,20 @@ describe('repairs that keep the game going', () => {
   });
 });
 
+it.each<[string, (saved: any) => void]>([
+  ['a level above the cap', (saved) => (saved.party[0].level = LEVEL_CAP + 1)],
+  ['a creature nobody has drawn yet', (saved) => (saved.book.robo = 'seen')],
+  ['a Book that is not one', (saved) => (saved.book = ['firey'])],
+  ['a trainer’s name that is not text', (saved) => (saved.npcsBeaten = [7])],
+  ['a place that is not on the map', (saved) => (saved.position.map = 'moon')],
+  ['something new about the game', (saved) => (saved.badges = 1)],
+  ['something new about a creature', (saved) => (saved.box[0].hat = 'red')],
+])('keeps a copy of a save with %s', (_what, edit) => {
+  const raw = stored(edit);
+  expect(open().data.game!.party).toHaveLength(2);
+  expect(copies()).toEqual([raw]);
+});
+
 describe('where the player carries on', () => {
   const at = (position: unknown, npcsBeaten: string[] = [], maps = MAPS) =>
     after((saved) => Object.assign(saved, { position, npcsBeaten }), maps).position;

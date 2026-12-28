@@ -78,6 +78,9 @@ describe('tapTarget', () => {
   const tree = { x: 0, y: 9 };
   const open = { x: 1, y: 8 };
   it('finds an exit behind a tree', () => expect(tapTarget(pond, tree, exit)).toEqual(exit));
+  it('finds the door of home behind the house', () => {
+    expect(tapTarget(town, { x: 7, y: 2 }, { x: 7, y: 4 })).toEqual({ x: 7, y: 4 });
+  });
   it('finds nothing else behind a tree', () => expect(tapTarget(pond, tree, open)).toEqual(tree));
   it('takes a tile that can be walked to at its word', () => expect(tapTarget(pond, open, exit)).toEqual(open));
   it('never leaves when a trainer is tapped', () => {

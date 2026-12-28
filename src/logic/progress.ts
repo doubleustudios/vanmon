@@ -15,6 +15,10 @@ export interface Progress {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Whether something was saved that the mended version has no place for. */
+const hasMore = (saved: Record<string, unknown>, mended: object): boolean =>
+  Object.keys(saved).some((key) => !Object.hasOwn(mended, key));
+
 /** The save, for these creatures and maps. */
 export const defineProgress = (
   creatures: CreatureData,
@@ -28,7 +32,7 @@ export const defineProgress = (
     if (!isRecord(data)) throw new Error('not a save');
     if (data.game === null) return { data, lost: false };
     const { game, lost } = repairGame(data.game, creatures, maps);
-    return { data: { game }, lost };
+    return { data: { game }, lost: lost || hasMore(data, { game }) };
   },
   // repair() has just built every part of it.
   validate: (data): data is Progress => isRecord(data) && (data.game === null || isRecord(data.game)),
@@ -36,7 +40,10 @@ export const defineProgress = (
 
 export const progressSave = defineProgress(CREATURES, MAPS);
 
-/** Makes a saved game fit the creatures and maps there are now. `lost` says that something had to go. */
+/**
+ * Makes a saved game fit the creatures and maps there are now. `lost` says that
+ * something had to go, which can also mean that a newer copy of the game made it.
+ */
 function repairGame(
   saved: unknown,
   creatures: CreatureData,
@@ -50,7 +57,8 @@ function repairGame(
   const keep = (list: unknown[]) =>
     list.flatMap((creature) => {
       const fixed = repairCreature(creature, species, seenUids);
-      if (!fixed) lost = true;
+      // A level above this version's cap goes down to the cap.
+      if (!fixed || hasMore(creature as Creature & Record<string, unknown>, fixed) || fixed.level !== (creature as Creature).level) lost = true;
       return fixed ? [fixed] : [];
     });
   const party = keep(saved.party);
@@ -65,16 +73,19 @@ function repairGame(
   if (party.length === 0) throw new Error('no creatures left');
 
   const book: Record<string, BookEntry> = {};
-  if (isRecord(saved.book)) {
-    for (const [id, entry] of Object.entries(saved.book)) {
-      if (species.has(id) && (entry === 'seen' || entry === 'caught')) book[id] = entry;
-    }
+  if (saved.book !== undefined && !isRecord(saved.book)) lost = true;
+  for (const [id, entry] of Object.entries(isRecord(saved.book) ? saved.book : {})) {
+    if (species.has(id) && (entry === 'seen' || entry === 'caught')) book[id] = entry;
+    else lost = true;
   }
   for (const { speciesId } of [...party, ...box]) book[speciesId] = 'caught';
 
-  const beaten = listOf(saved.npcsBeaten).filter((id): id is string => typeof id === 'string' && id.length > 0);
-  const npcsBeaten = [...new Set(beaten)];
-  return { game: { party, box, book, position: repairPosition(saved.position, maps, npcsBeaten), npcsBeaten }, lost };
+  const beaten = listOf(saved.npcsBeaten);
+  const npcsBeaten = [...new Set(beaten.filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  if (beaten.some((id) => typeof id !== 'string')) lost = true;
+  if (isRecord(saved.position) && !Object.hasOwn(maps, String(saved.position.map))) lost = true;
+  const game = { party, box, book, position: repairPosition(saved.position, maps, npcsBeaten), npcsBeaten };
+  return { game, lost: lost || hasMore(saved, game) };
 }
 
 /** A saved creature made to fit today's creatures.json, or null if it can't be. */
