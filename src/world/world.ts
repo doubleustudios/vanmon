@@ -156,7 +156,8 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
   const turnPlayer = (ms: number) => {
     // The short way round.
     const turn = Math.atan2(Math.sin(facing - player.rotation.y), Math.cos(facing - player.rotation.y));
-    player.rotation.y += turn * Math.min(1, ms / 60);
+    // All the way once nobody can see the difference, or the shadows would be drawn again for ever.
+    player.rotation.y = Math.abs(turn) < 0.01 ? facing : player.rotation.y + turn * Math.min(1, ms / 60);
   };
 
   const raycaster = new Raycaster();

@@ -1,6 +1,7 @@
 // A number for grown-ups: how smoothly the game runs on this device.
 // It shows when the address ends in ?fps.
 
+import { button } from '../kit/parts.ts';
 import { words } from './words.ts';
 
 export interface FrameRate {
@@ -30,24 +31,23 @@ export function createFrameCounter(): (at: number) => FrameRate | null {
   };
 }
 
-/** Shows the frame rate in a corner. Tapping it forgets the slowest second. */
+/** Shows the frame rate at the top. Tapping it forgets the slowest second. */
 export function showFrameRate(layer: HTMLElement): void {
-  const element = document.createElement('button');
-  element.type = 'button';
-  element.className = 'frame-rate';
   let count = createFrameCounter();
+  const element = button({ label: '…', kind: 'plain', onPress: () => forget() });
+  element.classList.add('frame-rate');
+  const label = element.querySelector('span')!;
   const forget = () => {
     count = createFrameCounter();
-    element.textContent = '…';
+    label.textContent = '…';
   };
-  element.addEventListener('click', forget);
   // While the game is at the back no pictures are drawn, which says nothing about its speed.
   document.addEventListener('visibilitychange', forget);
-  forget();
-  layer.append(element);
+  // Behind the screens and dialogs of the game.
+  layer.prepend(element);
   const next = (at: number) => {
     const rate = count(at);
-    if (rate) element.textContent = words.frameRate(rate.now, rate.slowest);
+    if (rate) label.textContent = words.frameRate(rate.now, rate.slowest);
     requestAnimationFrame(next);
   };
   requestAnimationFrame(next);

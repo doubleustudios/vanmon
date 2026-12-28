@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { words } from '../src/ui/words.ts';
-import { carryOn, colorsAt, expectLooks, pause, showArea, where } from './game.ts';
+import { carryOn, colorsAt, expectLooks, pause, savedGame, showArea, where } from './game.ts';
 import { expect, named, open, settled, test } from './site.ts';
 
 test.use({ viewport: { width: 1024, height: 768 } });
@@ -89,11 +89,46 @@ test('everything is drawn again after the iPad took the graphics away', async ({
   await expectHomeTown(page);
 });
 
+test('shadows go along, and are not drawn again when nobody moves', async ({ page, site }) => {
+  await page.addInitScript(() => {
+    const drawn = { triangles: 0, pictures: 0 };
+    Object.assign(window, { drawn });
+    const draw = WebGL2RenderingContext.prototype.drawElements;
+    WebGL2RenderingContext.prototype.drawElements = function (mode, count, ...rest) {
+      drawn.triangles += count / 3;
+      draw.call(this, mode, count, ...rest);
+    };
+    const next = () => {
+      drawn.pictures += 1;
+      requestAnimationFrame(next);
+    };
+    next();
+  });
+  /** How much is drawn for one picture. */
+  const triangles = () =>
+    page.evaluate(async () => {
+      const { drawn } = window as unknown as { drawn: { triangles: number; pictures: number } };
+      Object.assign(drawn, { triangles: 0, pictures: 0 });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return drawn.triangles / drawn.pictures;
+    });
+  await open(page, site);
+  // Straight down, so the player faces the camera at the end.
+  await page.mouse.click(512, 560);
+  const walking = await triangles();
+  await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 7, y: 8 });
+  await expectLooks(page, [['shadow', 548, 365]]);
+
+  // Without shadows, and without the underside of the ground.
+  await expect.poll(triangles).toBeLessThan(110_000);
+  expect(walking).toBeGreaterThan(150_000);
+});
+
 test('counts the pictures for grown-ups who ask for it', async ({ page, site }) => {
   await open(page, site);
   await expect(page.getByText(/fps/)).toHaveCount(0);
   await page.goto(`${page.url()}?fps`);
-  await expect(page.getByText(/^\d+ fps, slowest \d+$/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^\d+ fps, slowest \d+$/ })).toBeVisible();
 });
 
 test('a ring shows where a tap leads, and goes away', async ({ page, site }) => {

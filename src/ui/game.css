@@ -202,12 +202,8 @@
 .frame-rate {
   position: absolute;
   top: calc(24px + env(safe-area-inset-top, 0px) / var(--scale));
-  left: 50%;
-  padding: 8px 16px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--color-panel);
-  color: var(--color-ink);
-  font: inherit;
-  pointer-events: auto;
+  right: 0;
+  left: 0;
+  width: max-content;
+  margin-inline: auto;
 }
