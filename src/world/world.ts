@@ -9,16 +9,23 @@ import {
   MeshLambertMaterial,
   type Object3D,
   PerspectiveCamera,
+  Raycaster,
+  RingGeometry,
   Scene,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { prefersReducedMotion } from '../kit/motion.ts';
 import type { Stage } from '../kit/stage.ts';
 import type { GameMap, Point } from '../logic/map.ts';
+import { placeOf, type Walk } from '../logic/walk.ts';
 import { blockColors } from '../theme.ts';
 import { buildArea, GROUND, VOXELS } from './build-area.ts';
+import { watchFinger } from './finger.ts';
 import { buildKid } from './kid.ts';
 import { blockMaterial, toGeometry, toModel } from './models.ts';
+import { buildSign, removeSign } from './sign.ts';
 
 /** How tall the player stands, in map tiles. Everything below is in map tiles too. */
 const KID_SIZE = 1.1;
@@ -27,23 +34,43 @@ const CAMERA_AWAY = 19;
 const CAMERA_TILT = MathUtils.degToRad(46);
 /** From the middle of an area to the sun: up, to the left and towards you. */
 const SUN = new Vector3(-7, 13, 13);
+/** The camera looks no nearer to an area's edge than this, so the view is not half sky. */
+const EDGE = 4;
+/** How far the camera goes round for each CSS pixel a finger is dragged. */
+const TURN = 0.006;
+/** How high a walking player bobs. */
+const BOB = 0.1;
+const MARKER_MS = 500;
+/** A pause, such as another app in front, must not make anyone jump ahead. */
+const LONGEST_FRAME_MS = 100;
 /** Sharper than this costs an iPad a lot and cannot be seen. */
 const SHARPEST = 2;
 
 /** The block world on the screen. It draws, and leaves the rules to src/logic. */
 export interface World {
-  /** Builds an area and puts it in place of the one before. */
+  /** Builds an area and puts it in place of the one before, with the camera back where it began. */
   showArea(map: GameMap): void;
-  /** Stands the player on a tile, with the camera on them at once. */
-  placePlayer(at: Point): void;
+  /** Draws the player where they are on their walk. */
+  showWalk(walk: Walk): void;
+  /** Puts the camera on the player at once, not gliding there. */
+  lookAtPlayer(): void;
+  /** Shows where a tap is leading. */
+  mark(tile: Point): void;
   /** Stops moving and drawing. The last picture stays on the screen. */
   pause(): void;
   resume(): void;
 }
 
-const standOn = (object: Object3D, { x, y }: Point) => object.position.set(x + 0.5, 0, y + 0.5);
+export interface WorldEvents {
+  /** A tile was tapped. It may be one nobody can walk to. */
+  onTap: (tile: Point) => void;
+  /** Runs before each picture is drawn, with the time since the last one. */
+  onFrame: (ms: number) => void;
+}
 
-export function createWorld(stage: Stage): World {
+const standOn = (object: Object3D, { x, y }: Point, height = 0) => object.position.set(x + 0.5, height, y + 0.5);
+
+export function createWorld(stage: Stage, { onTap, onFrame }: WorldEvents): World {
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.shadowMap.enabled = true;
   stage.canvasHost.append(renderer.domElement);
@@ -62,25 +89,84 @@ export function createWorld(stage: Stage): World {
   ground.receiveShadow = true;
   scene.add(ground);
 
+  let signs: ReturnType<typeof buildSign>[] = [];
+
   const player = createPlayer();
   scene.add(player);
 
+  const marker = new Mesh(
+    new RingGeometry(0.22, 0.34, 24).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ color: blockColors.marker, transparent: true }),
+  );
+  let markerMs = MARKER_MS;
+  const moveMarker = (ms: number) => {
+    markerMs += ms;
+    const part = markerMs / MARKER_MS;
+    marker.visible = part < 1;
+    marker.scale.setScalar(prefersReducedMotion() ? 1 : 1 + part);
+    marker.material.opacity = 1 - part;
+  };
+  scene.add(marker);
+
+  /** The size of the area shown, in tiles. */
+  let area = { width: 0, height: 0 };
   const camera = new PerspectiveCamera(35, 1, 0.1, 100);
   const lookAt = new Vector3();
-  const placeCamera = () => {
+  /** How far round the camera has been dragged, in radians. */
+  let around = 0;
+  /** `part` is how much of the way to the player to go: 1 is all of it. */
+  const placeCamera = (part: number) => {
+    const inside = (at: number, size: number) => MathUtils.clamp(at, Math.min(EDGE, size / 2), Math.max(size - EDGE, size / 2));
+    lookAt.lerp(new Vector3(inside(player.position.x, area.width), 0.4, inside(player.position.z, area.height)), part);
+    const away = Math.cos(CAMERA_TILT) * CAMERA_AWAY;
     camera.position.set(
-      lookAt.x,
+      lookAt.x + Math.sin(around) * away,
       lookAt.y + Math.sin(CAMERA_TILT) * CAMERA_AWAY,
-      lookAt.z + Math.cos(CAMERA_TILT) * CAMERA_AWAY,
+      lookAt.z + Math.cos(around) * away,
     );
     camera.lookAt(lookAt);
   };
 
+  let facing = 0;
+  const turnPlayer = (ms: number) => {
+    // The short way round.
+    const turn = Math.atan2(Math.sin(facing - player.rotation.y), Math.cos(facing - player.rotation.y));
+    player.rotation.y += turn * Math.min(1, ms / 60);
+  };
+
+  const raycaster = new Raycaster();
+  watchFinger(renderer.domElement, {
+    onTurn: (across) => {
+      around -= across * TURN;
+    },
+    onTap: (x, y) => {
+      const { cssWidth, cssHeight } = stage.fit;
+      raycaster.setFromCamera(new Vector2((x / cssWidth) * 2 - 1, 1 - (y / cssHeight) * 2), camera);
+      const [hit] = raycaster.intersectObject(ground);
+      if (!hit) return;
+      // Just inside the block that was touched, so the side of a block counts as its own tile.
+      const inside = hit.point.addScaledVector(raycaster.ray.direction, 0.01);
+      onTap({ x: Math.floor(inside.x), y: Math.floor(inside.z) });
+    },
+  });
+
   const draw = () => renderer.render(scene, camera);
   let running = false;
+  let last = 0;
   const setRunning = (run: boolean) => {
     running = run;
-    renderer.setAnimationLoop(run ? draw : null);
+    last = performance.now();
+    renderer.setAnimationLoop(run ? frame : null);
+  };
+  const frame = () => {
+    const now = performance.now();
+    const ms = Math.min(LONGEST_FRAME_MS, now - last);
+    last = now;
+    onFrame(ms);
+    turnPlayer(ms);
+    placeCamera(1 - Math.exp(-ms / 120));
+    moveMarker(ms);
+    draw();
   };
 
   stage.onFit(({ cssWidth, cssHeight, pixelRatio }) => {
@@ -100,12 +186,23 @@ export function createWorld(stage: Stage): World {
       ground.geometry = toGeometry(buildArea(map));
       ground.geometry.translate(0, -GROUND, 0);
       ground.geometry.scale(1 / VOXELS, 1 / VOXELS, 1 / VOXELS);
+      signs.forEach(removeSign);
+      signs = (map.def.signs ?? []).map(buildSign);
+      for (const sign of signs) scene.add(sign);
       lightArea(sun, map);
+      area = { width: map.width, height: map.height };
+      around = 0;
+      markerMs = MARKER_MS;
     },
-    placePlayer(at) {
-      standOn(player, at);
-      lookAt.set(player.position.x, 0.4, player.position.z);
-      placeCamera();
+    showWalk(walk) {
+      const { lift, ...place } = placeOf(walk);
+      standOn(player, place, prefersReducedMotion() ? 0 : lift * BOB);
+      facing = Math.atan2(walk.facing.x, walk.facing.y);
+    },
+    lookAtPlayer: () => placeCamera(1),
+    mark(tile) {
+      standOn(marker, tile, 0.03);
+      markerMs = 0;
     },
     pause: () => setRunning(false),
     resume: () => setRunning(true),

@@ -3,47 +3,58 @@ import { MAPS } from '../data/maps.ts';
 import { parseMap } from '../logic/map.ts';
 import { buildArea, GROUND, VOXELS } from './build-area.ts';
 
+const WALL_TOP = 10;
+
 // What a child sees must match where they can walk.
-describe('buildArea: Home Town', () => {
-  const map = parseMap({ ...MAPS.town!, npcs: [] });
+describe.each(Object.values(MAPS))('buildArea: $name', (def) => {
+  const map = parseMap({ ...def, npcs: [] });
   const area = buildArea(map);
+  const tiles = Array.from({ length: map.width * map.height }, (_, i) => {
+    const x = i % map.width;
+    const y = Math.floor(i / map.width);
+    return { x, y, kind: map.tileAt(x, y)!, name: `(${x}, ${y}) ${map.tileAt(x, y)}` };
+  });
+  type Tile = (typeof tiles)[number];
 
   /** Is there any block in this tile between two heights above the ground? */
-  const blocked = (tx: number, ty: number, from: number, to: number) => {
+  const blocked = (tile: Tile, from: number, to: number) => {
     for (let x = 0; x < VOXELS; x += 1) {
       for (let z = 0; z < VOXELS; z += 1) {
         for (let y = from; y <= to; y += 1) {
-          if (area.get(tx * VOXELS + x, GROUND + y, ty * VOXELS + z) !== null) return true;
+          if (area.get(tile.x * VOXELS + x, GROUND + y, tile.y * VOXELS + z) !== null) return true;
         }
       }
     }
     return false;
   };
+  const middle = (tile: Tile, height: number) => area.get(tile.x * VOXELS + 4, GROUND + height, tile.y * VOXELS + 4) !== null;
+  const wrong = (list: Tile[], fine: (tile: Tile) => boolean) => list.filter((tile) => !fine(tile)).map(({ name }) => name);
 
-  it('puts a roof on the house, door included', () => {
-    const wallTop = 10;
-    for (const [x, y] of [[5, 2], [8, 3], [7, 4]] as const) {
-      expect(blocked(x, y, wallTop + 1, wallTop + 4)).toBe(true);
-    }
-    expect(blocked(12, 6, 0, 20)).toBe(false);
+  it('leaves room for the player wherever they can walk', () => {
+    const open = tiles.filter(({ x, y }) => map.isWalkable(x, y));
+    expect(open.length).toBeGreaterThan(0);
+    // Only plants may poke up a little.
+    const plants = (tile: Tile) => (tile.kind === 'flowers' || tile.kind === 'tallGrass' ? 2 : 0);
+    expect(wrong(open, (tile) => middle(tile, -1) && !blocked(tile, plants(tile), 8))).toEqual([]);
   });
 
-  for (let y = 0; y < map.height; y += 1) {
-    for (let x = 0; x < map.width; x += 1) {
-      const kind = map.tileAt(x, y)!;
-      it(`(${x}, ${y}) ${kind}`, () => {
-        const middle = (height: number) => area.get(x * VOXELS + 4, GROUND + height, y * VOXELS + 4);
-        if (map.isWalkable(x, y)) {
-          // Room for the player; only plants may poke up a little.
-          expect(blocked(x, y, kind === 'flowers' || kind === 'tallGrass' ? 2 : 0, 8)).toBe(false);
-          expect(middle(-1)).not.toBeNull();
-        } else if (kind === 'water') {
-          expect(middle(-1)).toBeNull(); // sunk below the ground
-          expect(middle(-2)).not.toBeNull();
-        } else {
-          expect(blocked(x, y, 2, 8)).toBe(true);
-        }
-      });
-    }
-  }
+  it('puts something in the way wherever they cannot, and sinks water below the ground', () => {
+    const shut = tiles.filter(({ x, y }) => !map.isWalkable(x, y));
+    const water = (tile: Tile) => !blocked(tile, -1, 20) && middle(tile, -2);
+    expect(wrong(shut, (tile) => (tile.kind === 'water' ? water(tile) : blocked(tile, 2, 8)))).toEqual([]);
+  });
+
+  it('puts a roof on every building, doors included, and on nothing else', () => {
+    // A roof sticks out one block, so look at the middle of each tile.
+    const roofed = ({ x, y }: Tile) => {
+      for (let height = WALL_TOP + 1; height < 24; height += 1) {
+        if (middle({ x, y } as Tile, height) || area.get(x * VOXELS + 4, GROUND + height, y * VOXELS + 1) !== null) return true;
+      }
+      return false;
+    };
+    const isBuilding = ({ kind }: Tile) => kind === 'house' || kind === 'door';
+    const others = tiles.filter((tile) => !isBuilding(tile) && tile.kind !== 'tree');
+    expect(wrong(tiles.filter(isBuilding), roofed)).toEqual([]);
+    expect(wrong(others, (tile) => !roofed(tile))).toEqual([]);
+  });
 });

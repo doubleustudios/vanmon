@@ -67,6 +67,8 @@ export const blockColors = {
   groundlight: '#cfe3b0',
   /** The player, seen through whatever they are standing behind. */
   ghost: '#ffffff',
+  /** The ring where a tap is leading. */
+  marker: '#ffd84a',
 
   soil: '#a9764a',
   grass: '#8fd16a',

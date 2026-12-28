@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { MAPS, START } from '../data/maps.ts';
+import { parseMap, type Point } from './map.ts';
+import { arrivalAt, placeOf, startWalk, STEP_MS, stepWalk, type Walk, walkTo } from './walk.ts';
+
+const town = parseMap(MAPS.town!);
+const field = parseMap({ id: 'field', name: 'Field', rows: ['....', '.T..', '....'], warps: [] });
+
+/** Walks until standing still, a frame at a time, and lists every tile stood on. */
+function walkOut(walk: Walk, frameMs = 16): { walk: Walk; tiles: Point[] } {
+  const tiles: Point[] = [];
+  let now = walk;
+  for (let frame = 0; now.next || now.path.length > 0; frame += 1) {
+    if (frame > 10_000) throw new Error('never arrives');
+    const step = stepWalk(now, frameMs);
+    tiles.push(...step.arrived);
+    now = step.walk;
+  }
+  return { walk: now, tiles };
+}
+
+describe('walking', () => {
+  it('goes to the tapped tile, one tile at a time, and stays there', () => {
+    const { walk, tiles } = walkOut(walkTo(startWalk({ x: 0, y: 0 }), field, { x: 2, y: 0 }));
+    expect(tiles).toEqual([{ x: 1, y: 0 }, { x: 2, y: 0 }]);
+    expect(walk.at).toEqual({ x: 2, y: 0 });
+    expect(stepWalk(walk, 500)).toEqual({ walk, arrived: [] });
+  });
+
+  it('takes the same time whatever the frame rate', () => {
+    const start = walkTo(startWalk({ x: 0, y: 0 }), field, { x: 3, y: 0 });
+    const after = (frames: number, frameMs: number) => {
+      let walk = start;
+      for (let frame = 0; frame < frames; frame += 1) walk = stepWalk(walk, frameMs).walk;
+      return placeOf(walk);
+    };
+    const smooth = after(50, 8);
+    const slow = after(4, 100);
+    expect(smooth.x).toBeCloseTo(400 / STEP_MS);
+    expect(slow.x).toBeCloseTo(400 / STEP_MS);
+  });
+
+  it('is part of the way between two tiles during a step, highest in the middle', () => {
+    const walk = stepWalk(walkTo(startWalk({ x: 0, y: 0 }), field, { x: 1, y: 0 }), STEP_MS / 2).walk;
+    expect(placeOf(walk)).toEqual({ x: expect.closeTo(0.5), y: 0, lift: expect.closeTo(1) });
+    expect(placeOf(startWalk({ x: 2, y: 1 }))).toEqual({ x: 2, y: 1, lift: 0 });
+  });
+
+  it('finishes the step it is on before following a new tap', () => {
+    const going = stepWalk(walkTo(startWalk({ x: 0, y: 0 }), field, { x: 3, y: 0 }), STEP_MS / 2).walk;
+    const { tiles } = walkOut(walkTo(going, field, { x: 0, y: 1 }));
+    expect(tiles[0]).toEqual({ x: 1, y: 0 });
+    expect(tiles.at(-1)).toEqual({ x: 0, y: 1 });
+  });
+
+  it('looks the way it is going, and keeps looking there when it stops', () => {
+    const start = startWalk({ x: 0, y: 0 });
+    expect(start.facing).toEqual({ x: 0, y: 1 }); // towards you
+    const { walk } = walkOut(walkTo(start, field, { x: 2, y: 0 }));
+    expect(walk.facing).toEqual({ x: 1, y: 0 });
+  });
+
+  it('knows where a tap will lead', () => {
+    const beside = walkTo(startWalk({ x: 0, y: 0 }), field, { x: 1, y: 1 }); // a tree
+    expect(beside.path.at(-1)).toEqual({ x: 1, y: 0 });
+  });
+});
+
+describe('what a tile does', () => {
+  it('knows home, exits and tall grass', () => {
+    expect(arrivalAt(town, { x: 7, y: 4 })).toEqual({ kind: 'home' });
+    expect(arrivalAt(town, { x: 9, y: 0 })).toEqual({ kind: 'exit', to: 'route', at: { x: 11, y: 16 } });
+    expect(arrivalAt(parseMap(MAPS.route!), { x: 8, y: 2 })).toEqual({ kind: 'tallGrass' });
+    expect(arrivalAt(town, START)).toBeNull();
+  });
+});
+
+describe('the five areas', () => {
+  it('can all be walked to from the start, through every exit', () => {
+    const used = new Set<string>();
+    const seen = new Set<string>();
+    const visit = (id: string, from: Point) => {
+      const map = parseMap(MAPS[id]!);
+      seen.add(id);
+      for (const exit of map.def.warps) {
+        const name = `${id} ${exit.x},${exit.y}`;
+        if (used.has(name)) continue;
+        const { walk, tiles } = walkOut(walkTo(startWalk(from), map, exit));
+        expect(walk.at, name).toEqual({ x: exit.x, y: exit.y });
+        // Nobody is sent away before the tile they tapped.
+        expect(tiles.filter((tile) => arrivalAt(map, tile)?.kind === 'exit')).toHaveLength(1);
+        used.add(name);
+        const arrival = arrivalAt(map, walk.at);
+        if (arrival?.kind !== 'exit') throw new Error(`${name} is not an exit`);
+        expect(arrivalAt(parseMap(MAPS[arrival.to]!), arrival.at)?.kind, name).not.toBe('exit');
+        visit(arrival.to, arrival.at);
+      }
+    };
+    visit(START.map, START);
+    expect([...seen].sort()).toEqual(Object.keys(MAPS).sort());
+    expect(used.size).toBe(Object.values(MAPS).flatMap((map) => map.warps).length);
+  });
+});
