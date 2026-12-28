@@ -1,3 +1,5 @@
+import type { MoveType } from './logic/creatures.ts';
+
 /**
  * Every colour, type size, corner and motion time in the game.
  *
@@ -39,3 +41,21 @@ export const theme = {
 } as const;
 
 export type Theme = typeof theme;
+
+/**
+ * Each creature type's colour: its buttons, card borders and type label. Tests
+ * stop a near-copy of another type's colour and keep every creature type
+ * readable on cream (normal is a move type only, never a label there). They
+ * cannot judge look-alikes: check a new colour on screen.
+ */
+export const typeColors: Record<MoveType, string> = {
+  normal: '#9e9e9e',
+  fire: '#f26b3a',
+  water: '#3b8fe0',
+  leaf: '#4caf50',
+  /** A darker gold than `highlight`. */
+  electric: '#c98a00',
+  /** Dark enough to tell from electric and fire, the two types rock beats. */
+  rock: '#7d6552',
+  wind: '#2a9d95',
+};

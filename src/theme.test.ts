@@ -1,7 +1,8 @@
 import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { themeToCss, toPhaserColor } from './kit/theme-css.ts';
-import { theme } from './theme.ts';
+import { CREATURE_TYPES } from './logic/creatures.ts';
+import { theme, typeColors } from './theme.ts';
 
 const { colors } = theme;
 
@@ -34,8 +35,32 @@ describe('the theme', () => {
   });
 });
 
+describe('the creature type colours', () => {
+  it('can be read as a label on a panel', () => {
+    // Leaf, the faintest, is 2.68:1 on the old game's cream card; a new type must do as well as 2.6.
+    for (const type of CREATURE_TYPES) expect(contrast(typeColors[type], colors.panel), type).toBeGreaterThanOrEqual(2.6);
+  });
+
+  it('stay apart from each other and from the highlight', () => {
+    // Distance between two colours as points in red-green-blue space (0 to 441). A coarse
+    // guard: it catches a near-copy of another type's colour, not every look-alike.
+    const rgb = (hex: string) => [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+    const distance = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]!));
+    const all = Object.entries(typeColors);
+    for (const [a, colorA] of all) {
+      for (const [b, colorB] of all) {
+        if (a < b) expect(distance(colorA, colorB), `${a} and ${b}`).toBeGreaterThanOrEqual(60);
+      }
+    }
+    expect(contrast(typeColors.electric, colors.highlight)).toBeGreaterThanOrEqual(1.8);
+    // Rock beats electric and fire, so it must not look like either: clearly darker than both.
+    expect(contrast(typeColors.electric, typeColors.rock)).toBeGreaterThanOrEqual(1.5);
+    expect(contrast(typeColors.fire, typeColors.rock)).toBeGreaterThanOrEqual(1.5);
+  });
+});
+
 describe('colours and type sizes', () => {
-  const files = globSync('src/{ui,scenes,kit}/**/*.{ts,css}').filter((file) => !file.endsWith('.test.ts'));
+  const files = globSync('src/{ui,scenes,kit,logic}/**/*.{ts,css}').filter((file) => !file.endsWith('.test.ts'));
   const patterns: [string, RegExp][] = [
     ['a hex colour', /#[0-9a-f]{3,8}\b/i],
     ['a hex number', /\b0x[0-9a-f]{6,8}\b/i],
