@@ -127,6 +127,31 @@ test('shadows go along, and are not drawn again when nobody moves', async ({ pag
   await expect.poll(triangles, { timeout: 5000 }).toBeLessThan(110_000);
 });
 
+test.describe('on a sharp screen', () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test('draws less sharply once walking turns out to be slow', async ({ page, site }) => {
+    await open(page, site);
+    const width = () => page.evaluate(() => document.querySelector('canvas')!.width);
+    expect(await width()).toBe(2 * 1024);
+    // From now on every picture takes at least 40 ms.
+    await page.evaluate(() => {
+      const draw = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (next) => window.setTimeout(() => draw(next), 40);
+    });
+    let taps = 0;
+    await expect
+      .poll(async () => {
+        await page.mouse.click((taps += 1) % 2 ? 300 : 900, 560);
+        return width();
+      }, { intervals: [1000], timeout: 40_000 })
+      .toBeLessThan(2 * 1024);
+    await showArea(page, { map: 'town', x: 7, y: 5 });
+    await settled(page);
+    await expectHomeTown(page);
+  });
+});
+
 test('counts the pictures for grown-ups who ask for it', async ({ page, site }) => {
   await open(page, site);
   await expect(page.getByText(/fps/)).toHaveCount(0);

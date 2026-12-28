@@ -50,7 +50,7 @@ describe('on the screen', () => {
   });
 
   it('does not count the pause while an area is built, but remembers the slowest second', () => {
-    for (const at of [0, 500, 1000]) draw(at);
+    for (const at of [0, 500, 1000, 1100, 1200]) draw(at);
     counts = false;
     draw(1400);
     draw(4000);

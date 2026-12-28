@@ -139,37 +139,57 @@ export function outline(grid: VoxelGrid): Pick<VoxelMesh, 'positions' | 'indices
   const positions: number[] = [];
   const indices: number[] = [];
   const sizes: Triple = [grid.width, grid.height, grid.depth];
-  const lengthAlong = (way: Triple) => way[0] * sizes[0] + way[1] * sizes[1] + way[2] * sizes[2];
+  // Where the blocks are, with an empty rim, so that no neighbour is ever outside it.
+  const [rowStep, layerStep] = [grid.width + 2, (grid.width + 2) * (grid.depth + 2)];
+  const steps: Triple = [1, layerStep, rowStep];
+  const start = 1 + rowStep + layerStep;
+  const blocks = new Uint8Array(layerStep * (grid.height + 2));
+  for (let y = 0; y < grid.height; y += 1) {
+    for (let z = 0; z < grid.depth; z += 1) {
+      for (let x = 0; x < grid.width; x += 1) {
+        if (grid.get(x, y, z) !== null) blocks[start + x + y * layerStep + z * rowStep] = 1;
+      }
+    }
+  }
 
   for (const { out, u, v } of SIDES) {
-    const deep = lengthAlong(along(out[0] ? 0 : out[1] ? 1 : 2, 1));
-    const [wide, high] = [lengthAlong(u), lengthAlong(v)];
-    const front = Math.max(0, out[0] + out[1] + out[2]);
-    const level: Triple = [Math.abs(out[0]), Math.abs(out[1]), Math.abs(out[2])];
-    const at = (i: 0 | 1 | 2, d: number, a: number, b: number) => level[i] * d + u[i] * a + v[i] * b;
+    const [outAxis, uAxis, vAxis] = [out, u, v].map((way) => way.findIndex(Boolean) as Axis) as [Axis, Axis, Axis];
+    const [deep, wide, high] = [sizes[outAxis], sizes[uAxis], sizes[vAxis]];
+    const [outStep, uStep, vStep] = [steps[outAxis], steps[uAxis], steps[vAxis]];
+    const facing = out[outAxis];
     /** The sides of this layer that can be seen and are in no piece yet. */
     const open = new Uint8Array(wide * high);
-    for (let d = 0; d < deep; d += 1) {
+    // Nothing ever lies under the lowest blocks.
+    for (let d = outAxis === 1 && facing < 0 ? 1 : 0; d < deep; d += 1) {
+      let any = false;
       for (let b = 0; b < high; b += 1) {
-        for (let a = 0; a < wide; a += 1) {
-          const [x, y, z] = [at(0, d, a, b), at(1, d, a, b), at(2, d, a, b)];
-          const seen = grid.get(x, y, z) !== null && grid.get(x + out[0], y + out[1], z + out[2]) === null;
-          // Nothing ever lies under the lowest blocks.
-          open[b * wide + a] = seen && !(y === 0 && out[1] < 0) ? 1 : 0;
+        let block = start + d * outStep + b * vStep;
+        for (let a = 0; a < wide; a += 1, block += uStep) {
+          if (!blocks[block] || blocks[block + facing * outStep]) continue;
+          open[b * wide + a] = 1;
+          any = true;
         }
       }
+      if (!any) continue;
       for (let b = 0; b < high; b += 1) {
         for (let a = 0; a < wide; a += 1) {
           if (!open[b * wide + a]) continue;
           let right = a + 1;
           while (right < wide && open[b * wide + right]) right += 1;
           let top = b + 1;
-          while (top < high && open.subarray(top * wide + a, top * wide + right).every(Boolean)) top += 1;
+          for (; top < high; top += 1) {
+            let i = a;
+            while (i < right && open[top * wide + i]) i += 1;
+            if (i < right) break;
+          }
           for (let row = b; row < top; row += 1) open.fill(0, row * wide + a, row * wide + right);
           const first = positions.length / 3;
           for (const [cu, cv] of CORNERS) {
-            const [cornerA, cornerB] = [cu ? right : a, cv ? top : b];
-            for (const i of [0, 1, 2] as const) positions.push(at(i, d + front, cornerA, cornerB));
+            const corner: Triple = [0, 0, 0];
+            corner[outAxis] = d + Math.max(0, facing);
+            corner[uAxis] = cu ? right : a;
+            corner[vAxis] = cv ? top : b;
+            positions.push(...corner);
           }
           for (const corner of [0, 1, 2, 0, 2, 3]) indices.push(first + corner);
         }

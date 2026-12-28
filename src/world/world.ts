@@ -26,6 +26,7 @@ import { placeOf, turnTowards, type Walk } from '../logic/walk.ts';
 import { blockColors } from '../theme.ts';
 import { buildArea, GROUND, VOXELS } from './build-area.ts';
 import { watchFinger } from './finger.ts';
+import { hasGraphicsCard } from './graphics-card.ts';
 import { buildKid } from './kid.ts';
 import { blockMaterial, toGeometry, toModel, toShadowGeometry } from './models.ts';
 import { createPeek } from './peek.ts';
@@ -82,13 +83,6 @@ export interface WorldEvents {
   onFrame: (ms: number) => boolean;
 }
 
-/** Without one, everything is worked out by the processor, which is many times slower. */
-function hasGraphicsCard(): boolean {
-  const graphics = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
-  graphics?.getExtension('WEBGL_lose_context')?.loseContext();
-  return graphics !== null;
-}
-
 /** Null when this browser cannot draw in 3D. */
 export function openRenderer(): WebGLRenderer | null {
   try {
@@ -120,7 +114,7 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
 
   const land = new Mesh(undefined, blockMaterial);
   land.receiveShadow = true;
-  /** Casts the land's shadow. The land itself has a hundred times as many sides. */
+  /** Casts the land's shadow. The land itself takes at least four times as many triangles. */
   const landShadow = new Mesh(undefined, blockMaterial);
   landShadow.castShadow = true;
   landShadow.layers.set(SHADOW_LAYER);
@@ -200,10 +194,12 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
   };
 
   const shadowsMoved = watchShadows(scene);
+  let moved = false;
   let last = performance.now();
   renderer.setAnimationLoop(() => {
     const now = performance.now();
-    sharpness.drew(now - last);
+    // Pictures with moving shadows cost the most, so only those say whether walking is smooth.
+    if (moved) sharpness.drew(now - last);
     setSharpness();
     const ms = Math.min(LONGEST_FRAME_MS, now - last);
     last = now;
@@ -214,7 +210,8 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
     people.move(ms, around);
     wild.move(passing ? ms : 0, around);
     for (const sign of signs) sign.rotation.y = around;
-    if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
+    moved = shadowsMoved();
+    if (moved) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
   });
 
