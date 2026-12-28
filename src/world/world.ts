@@ -22,7 +22,7 @@ import {
 import { prefersReducedMotion } from '../kit/motion.ts';
 import type { Stage } from '../kit/stage.ts';
 import type { GameMap, Point } from '../logic/map.ts';
-import { placeOf, type Walk } from '../logic/walk.ts';
+import { placeOf, turnTowards, type Walk } from '../logic/walk.ts';
 import { blockColors } from '../theme.ts';
 import { buildArea, GROUND, VOXELS } from './build-area.ts';
 import { watchFinger } from './finger.ts';
@@ -154,10 +154,7 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
 
   let facing = 0;
   const turnPlayer = (ms: number) => {
-    // The short way round.
-    const turn = Math.atan2(Math.sin(facing - player.rotation.y), Math.cos(facing - player.rotation.y));
-    // All the way once nobody can see the difference, or the shadows would be drawn again for ever.
-    player.rotation.y = Math.abs(turn) < 0.01 ? facing : player.rotation.y + turn * Math.min(1, ms / 60);
+    player.rotation.y = turnTowards(player.rotation.y, facing, ms);
   };
 
   const raycaster = new Raycaster();

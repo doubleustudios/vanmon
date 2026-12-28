@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS, START } from '../data/maps.ts';
 import { parseMap, type Point } from './map.ts';
-import { arrivalAt, isStanding, peekSpot, placeOf, startWalk, STEP_MS, stepWalk, tapTarget, type Walk, walkTo } from './walk.ts';
+import {
+  arrivalAt,
+  isStanding,
+  peekSpot,
+  placeOf,
+  startWalk,
+  STEP_MS,
+  stepWalk,
+  tapTarget,
+  turnTowards,
+  type Walk,
+  walkTo,
+} from './walk.ts';
 
 const town = parseMap(MAPS.town!);
 const field = parseMap({ id: 'field', name: 'Field', rows: ['....', '.T..', '....'], warps: [] });
@@ -147,5 +159,21 @@ describe('the five areas', () => {
     visit(START.map, START);
     expect([...seen].sort()).toEqual(Object.keys(MAPS).sort());
     expect(used.size).toBe(Object.values(MAPS).flatMap((map) => map.warps).length);
+  });
+});
+
+describe('turning', () => {
+  it('is quite finished within half a second, however quickly pictures follow each other', () => {
+    for (const ms of [8, 16, 33, 200]) {
+      let angle = Math.PI / 2;
+      for (let time = 0; time < 500; time += ms) angle = turnTowards(angle, 0, ms);
+      expect(angle, `${ms} ms a picture`).toBe(0);
+    }
+  });
+
+  it('goes little by little, the short way round', () => {
+    const angle = turnTowards(3, -3, 16);
+    expect(angle).toBeGreaterThan(3);
+    expect(angle).toBeLessThan(2 * Math.PI - 3);
   });
 });

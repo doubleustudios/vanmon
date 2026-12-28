@@ -103,3 +103,10 @@ export function peekSpot(map: GameMap, { at, facing }: Walk): Point {
   const open = ways.map((way) => ({ x: at.x + way.x, y: at.y + way.y })).filter((tile) => map.isWalkable(tile.x, tile.y));
   return open.find((tile) => map.tileAt(tile.x, tile.y) === 'tallGrass') ?? open[0] ?? at;
 }
+
+/** The angle after turning from one towards another for this long, the short way round. */
+export function turnTowards(angle: number, to: number, ms: number): number {
+  const turn = Math.atan2(Math.sin(to - angle), Math.cos(to - angle));
+  // All the way once nobody can see the difference, or the shadows would be drawn again for ever.
+  return Math.abs(turn) < 0.01 ? to : angle + turn * Math.min(1, ms / 60);
+}
