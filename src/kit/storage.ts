@@ -20,3 +20,14 @@ export function browserStorage(id: string): TextStorage | null {
     return null;
   }
 }
+
+/** Asks the browser not to clear what is saved when space runs low. Whether it will. */
+export async function askToKeep(
+  browser: { storage?: { persist?: () => Promise<boolean> } } = navigator,
+): Promise<boolean> {
+  try {
+    return (await browser.storage?.persist?.()) ?? false;
+  } catch {
+    return false;
+  }
+}

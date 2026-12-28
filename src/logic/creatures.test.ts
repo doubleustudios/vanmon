@@ -8,7 +8,7 @@ import {
   validateCreatureData,
   type CreatureData,
 } from './creatures.ts';
-import shipped from '../../public/data/creatures.json';
+import shipped from '../data/creatures.json';
 
 function sample(): CreatureData {
   return {

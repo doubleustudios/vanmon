@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { openSave, type SaveDefinition } from './save.ts';
+import { openSave, readCopies, type SaveDefinition } from './save.ts';
 import { openSettings } from './settings.ts';
-import { browserStorage, type TextStorage } from './storage.ts';
+import { askToKeep, browserStorage, type TextStorage } from './storage.ts';
 
 interface Data {
   level: number;
@@ -64,7 +64,7 @@ describe('openSave', () => {
     const save = openSave('my-game', definition, localStorage);
     expect(save.status).toBe('reset');
     expect(save.data).toEqual({ level: 1, coins: 0 });
-    expect(localStorage.getItem('my-game.save.backup')).toBe(raw);
+    expect(readCopies('my-game', localStorage)).toEqual([raw]);
     expect(save.kept).toBe(true);
   });
 
@@ -77,7 +77,7 @@ describe('openSave', () => {
     expect(save.kept).toBe(false);
     save.update((data) => ({ ...data, coins: 3 }));
     expect(localStorage.getItem('my-game.save')).toBe(newer);
-    expect(localStorage.getItem('my-game.save.backup')).toBe(newer);
+    expect(readCopies('my-game', localStorage)).toEqual([newer]);
   });
 
   it('does not undo what another tab has saved since', () => {
@@ -121,6 +121,46 @@ describe('openSave', () => {
     expect(save.kept).toBe(false);
   });
 
+  it('mends what it can, and keeps a copy only when something is lost', () => {
+    const mending: SaveDefinition<Data> = {
+      ...definition,
+      repair: (data) => {
+        const { level, coins } = data as Data;
+        if (level === 13) throw new Error('nothing to be done');
+        return { data: { level: Math.min(level, 9), coins: Math.max(coins, 0) }, lost: coins < 0 };
+      },
+    };
+    put({ version: 3, data: { level: 12, coins: 4 } });
+    const mended = openSave('my-game', mending, localStorage);
+    expect(mended).toMatchObject({ status: 'loaded', data: { level: 9, coins: 4 } });
+    expect(readCopies('my-game', localStorage)).toEqual([]);
+
+    const losing = '{"version":3,"data":{"level":2,"coins":-1}}';
+    put(losing);
+    expect(openSave('my-game', mending, localStorage).data).toEqual({ level: 2, coins: 0 });
+    expect(readCopies('my-game', localStorage)).toEqual([losing]);
+
+    put({ version: 3, data: { level: 13, coins: 1 } });
+    expect(openSave('my-game', mending, localStorage).status).toBe('reset');
+  });
+
+  it('keeps the last five copies, each only once, and an older lone copy', () => {
+    localStorage.setItem('my-game.save.backup', '{"version":1,"da');
+    const save = openSave('my-game', definition, localStorage);
+    save.keepCopy(); // nothing saved yet
+    expect(readCopies('my-game', localStorage)).toHaveLength(1);
+    for (const coins of [1, 1, 2, 3, 4]) {
+      save.update((data) => ({ ...data, coins }));
+      save.keepCopy();
+    }
+    const copies = readCopies('my-game', localStorage);
+    expect(copies[0]).toBe('{"version":1,"da');
+    expect(copies.slice(1).map((copy) => JSON.parse(copy).data.coins)).toEqual([1, 2, 3, 4]);
+    save.update((data) => ({ ...data, coins: 5 }));
+    save.keepCopy();
+    expect(readCopies('my-game', localStorage).map((copy) => JSON.parse(copy).data.coins)).toEqual([1, 2, 3, 4, 5]);
+  });
+
   it('never writes over a damaged save it could not copy', () => {
     const setItem = vi.fn((key: string) => {
       if (key.endsWith('.backup')) throw new Error('full');
@@ -155,5 +195,15 @@ describe('openSettings', () => {
     localStorage.setItem('my-game.settings', '{{{');
     expect(openSettings('my-game', localStorage).muted).toBe(false);
     expect(openSettings('my-game', null).muted).toBe(false);
+  });
+});
+
+describe('askToKeep', () => {
+  it('asks the browser, and shrugs when it cannot', async () => {
+    const persist = vi.fn().mockResolvedValue(true);
+    expect(await askToKeep({ storage: { persist } })).toBe(true);
+    expect(persist).toHaveBeenCalledOnce();
+    expect(await askToKeep({})).toBe(false);
+    expect(await askToKeep({ storage: { persist: () => Promise.reject(new Error('no')) } })).toBe(false);
   });
 });

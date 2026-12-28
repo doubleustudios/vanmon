@@ -1,13 +1,13 @@
 import type { Page } from '@playwright/test';
 import type { Kit } from '../src/kit/kit.ts';
-import type { Point } from '../src/logic/map.ts';
+import type { GameState, Position } from '../src/logic/gameState.ts';
 
 /** What src/main.ts lets the browser tests see. */
 interface TestWindow {
   __test: {
     kit: Kit<unknown, never>;
-    showArea(id: string, at: Point): void;
-    where(): Point & { map: string };
+    showArea(position: Position): void;
+    where(): Position;
   };
 }
 
@@ -15,8 +15,12 @@ interface TestWindow {
 export const where = (page: Page) => page.evaluate(() => (window as unknown as TestWindow).__test.where());
 
 /** Fades to an area, as an exit does. */
-export const showArea = (page: Page, id: string, at: Point) =>
-  page.evaluate(([area, tile]) => (window as unknown as TestWindow).__test.showArea(area, tile), [id, at] as const);
+export const showArea = (page: Page, position: Position) =>
+  page.evaluate((to) => (window as unknown as TestWindow).__test.showArea(to), position);
+
+/** The game kept in the browser, or null. */
+export const savedGame = (page: Page): Promise<GameState | null> =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('vanmon.save') ?? '{"data":{"game":null}}').data.game);
 
 /** Pauses the game the way a dialog does, until the function it leaves behind is called. */
 export const pause = (page: Page) =>

@@ -10,6 +10,12 @@ export interface SaveDefinition<Data> {
   validate: (data: unknown) => data is Data;
   /** `migrations[1]` turns version 1 data into version 2 data, and so on. */
   migrations: Readonly<Record<number, (data: unknown) => unknown>>;
+  /**
+   * Mends data of the current version where it can, such as a place that is no
+   * longer on the map. `lost` says that something had to be left out; a copy of
+   * the save is kept then. Throws when nothing can be made of it.
+   */
+  repair?: (data: unknown) => { data: unknown; lost: boolean };
 }
 
 /**
@@ -27,6 +33,24 @@ export interface Save<Data> {
   readonly kept: boolean;
   /** Changes the progress and saves it. */
   update(change: (data: Data) => Data): void;
+  /** Keeps a copy of what is saved now. Call it before replacing someone's whole game. */
+  keepCopy(): void;
+}
+
+/** How many copies of older saves to keep. */
+const MOST_COPIES = 5;
+
+/** The copies kept in `<id>.save.backup`, newest last. */
+export function readCopies(id: string, storage: TextStorage): string[] {
+  const raw = storage.getItem(`${id}.save.backup`);
+  if (raw === null) return [];
+  try {
+    const list: unknown = JSON.parse(raw);
+    if (Array.isArray(list)) return list.filter((copy) => typeof copy === 'string');
+  } catch {
+    // A lone copy, from before there was a list.
+  }
+  return [raw];
 }
 
 /** Opens `<id>.save`. Never throws because of what the browser holds. */
@@ -58,6 +82,18 @@ export function openSave<Data>(
     }
   };
 
+  /** Whether the copy is safe. */
+  const copy = (raw: string): boolean => {
+    if (!storage) return false;
+    try {
+      const others = readCopies(id, storage).filter((other) => other !== raw);
+      storage.setItem(`${key}.backup`, JSON.stringify([...others, raw].slice(-MOST_COPIES)));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const raw = read();
 
   if (raw !== null) {
@@ -67,13 +103,9 @@ export function openSave<Data>(
       status = result.upgraded ? 'upgraded' : 'loaded';
     } else {
       status = result === 'newer' ? 'newer' : 'reset';
-      try {
-        storage?.setItem(`${key}.backup`, raw);
-      } catch {
-        // Without a copy, saving now would destroy the only one there is.
-        kept = false;
-      }
     }
+    // Without a copy, saving now would destroy the only one there is.
+    if ((typeof result === 'string' || result.lost) && !copy(raw)) kept = false;
     // An old copy of the game can open once more after a new one has saved, for
     // example with no network. It must not write over that progress.
     if (status === 'newer') kept = false;
@@ -97,13 +129,17 @@ export function openSave<Data>(
       data = change(data);
       write();
     },
+    keepCopy() {
+      const latest = kept ? read() : null;
+      if (latest !== null) copy(latest);
+    },
   };
 }
 
 function readSave<Data>(
   raw: string,
   definition: SaveDefinition<Data>,
-): { data: Data; upgraded: boolean } | 'newer' | 'damaged' {
+): { data: Data; upgraded: boolean; lost: boolean } | 'newer' | 'damaged' {
   try {
     const file: unknown = JSON.parse(raw);
     if (typeof file !== 'object' || file === null || !('version' in file) || !('data' in file)) return 'damaged';
@@ -117,7 +153,9 @@ function readSave<Data>(
       if (!migrate) return 'damaged';
       data = migrate(data);
     }
-    return definition.validate(data) ? { data, upgraded: version < definition.version } : 'damaged';
+    let lost = false;
+    if (definition.repair) ({ data, lost } = definition.repair(data));
+    return definition.validate(data) ? { data, upgraded: version < definition.version, lost } : 'damaged';
   } catch {
     return 'damaged';
   }

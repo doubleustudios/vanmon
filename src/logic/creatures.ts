@@ -1,5 +1,5 @@
 // Creature + move data model.
-// All creatures live in public/data/creatures.json so new ones (like the kids'
+// All creatures live in src/data/creatures.json so new ones (like the kids'
 // drawings) can be added without touching code. This module checks that file
 // and turns species definitions into individual creatures.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import shipped from '../../public/data/creatures.json';
+import shipped from '../data/creatures.json';
 import { AREAS, MAPS } from '../data/maps.ts';
 import { validateCreatureData, type SpeciesDef } from './creatures.ts';
 import type { MapDef } from './map.ts';

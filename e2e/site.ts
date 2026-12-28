@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize } from 'node:path';
+import { words } from '../src/ui/words.ts';
 import { where } from './game.ts';
 
 const TYPES: Record<string, string> = {
@@ -97,9 +98,25 @@ export const named = (page: Page, name: string) => page.getByRole('button', { na
 /** Waits until the screen has finished fading in. */
 export const settled = (page: Page) => expect(page.locator('.curtain')).not.toHaveClass(/is-moving/);
 
-/** Opens the game and waits until the player is standing in Home Town. */
-export async function open(page: Page, site: Site): Promise<void> {
+/** Opens the title screen. */
+export async function openTitle(page: Page, site: Site): Promise<void> {
   await page.goto(site.url('my-game'));
-  await expect.poll(() => where(page)).toEqual({ map: 'town', x: 7, y: 5 });
+  await expect(page.getByRole('heading', { name: 'VanMon' })).toBeVisible();
   await settled(page);
+}
+
+/** Picks a buddy, and waits until the player stands in Home Town with them. */
+export async function pickBuddy(page: Page, name: string): Promise<void> {
+  await named(page, name).click();
+  await named(page, words.yes).click();
+  await expect(page.getByText('🏠 Home Town')).toBeVisible();
+  await settled(page);
+}
+
+/** Opens the game and starts for the first time, standing in Home Town. */
+export async function open(page: Page, site: Site): Promise<void> {
+  await openTitle(page, site);
+  await named(page, words.play).click();
+  await pickBuddy(page, 'Sproutle');
+  expect(await where(page)).toEqual({ map: 'town', x: 7, y: 5 });
 }

@@ -32,6 +32,8 @@ describe('the theme', () => {
     ['panel', 'stop'],
     ['panel', 'background'],
     ['highlight', 'background'],
+    ['highlight', 'ink'],
+    ['panel', 'ink'],
   ] as const)('keeps %s easy to read on %s', (front, back) => {
     expect(contrast(colors[front], colors[back])).toBeGreaterThanOrEqual(4.5);
   });

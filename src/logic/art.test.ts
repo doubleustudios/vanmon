@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateCreatureData } from './creatures.ts';
-import shipped from '../../public/data/creatures.json';
+import shipped from '../data/creatures.json';
 import { TRAINERS } from './trainers.ts';
 
 /** Phaser + iOS need a root <svg> with explicit width and height, and a closing tag. */

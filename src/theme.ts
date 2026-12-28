@@ -9,21 +9,20 @@ import type { MoveType } from './logic/creatures.ts';
  */
 export const theme = {
   colors: {
-    // A game adds its own colours for its scene to this list, such as snow.
     /** Text on light panels, and the darkest outlines. */
-    ink: '#221c44',
+    ink: '#1d2b3a',
     /** Panels, and text on top of dark or coloured areas. */
-    panel: '#fffaf0',
+    panel: '#fffbea',
     /** The main button on a screen, and the player. */
-    primary: '#6a3fd4',
+    primary: '#2468b0',
     /** Start, carry on, correct. */
     go: '#12784f',
     /** Stop, leave. */
     stop: '#b8323e',
     /** Things to collect, progress, and the keyboard-focus ring. */
-    highlight: '#ffc53d',
+    highlight: '#ffd84a',
     /** Behind the menus. Light words sit on it, so it stays dark. */
-    background: '#1b2260',
+    background: '#1c4a78',
   },
   /**
    * Each creature type's colour (--type-fire in CSS): its buttons, card borders
@@ -54,6 +53,10 @@ export const theme = {
     pressMs: 110,
     /** How long a change of screen takes, from start to finish. */
     screenMs: 420,
+    /** How long a button that is easy to regret must be held. */
+    holdMs: 1500,
+    /** One gentle hop of a creature that is waiting. */
+    hopMs: 700,
   },
 } as const;
 

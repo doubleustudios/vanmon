@@ -3,7 +3,7 @@ import { validateCreatureData, type CreatureData } from './creatures.ts';
 import { ENCOUNTER_COOLDOWN_STEPS, rollEncounter, speciesForArea, validateAreas, type AreaEncounters } from './encounters.ts';
 import { AREAS, MAPS } from '../data/maps.ts';
 import { LEVEL_CAP } from './xp.ts';
-import shipped from '../../public/data/creatures.json';
+import shipped from '../data/creatures.json';
 
 const seq = (...values: number[]) => {
   let i = 0;

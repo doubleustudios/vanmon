@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pickStarters } from './starters.ts';
 import { validateCreatureData } from './creatures.ts';
-import shipped from '../../public/data/creatures.json';
+import shipped from '../data/creatures.json';
 
 describe('pickStarters', () => {
   it('offers the first fire, water and leaf creature, in that order', () => {

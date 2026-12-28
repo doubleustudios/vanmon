@@ -3,7 +3,7 @@ import { validateCreatureData, type CreatureData } from './creatures.ts';
 import type { MapDef } from './map.ts';
 import { afterGreeting, badgeList, trainerQuiz, trainersById, TRAINERS, TrainerDataError, trainerGreeting, trainerTeam, validateTrainers, type TrainerDef } from './trainers.ts';
 import { MAPS } from '../data/maps.ts';
-import shippedCreatures from '../../public/data/creatures.json';
+import shippedCreatures from '../data/creatures.json';
 import shippedTrainers from '../data/trainers.json';
 
 const data: CreatureData = {

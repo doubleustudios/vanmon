@@ -6,7 +6,7 @@ import { expect, open, settled, test } from './site.ts';
 test.use({ viewport: { width: 1024, height: 768 } });
 
 /** Places in Home Town as it opens on an iPad: sky, roof, water, sand and the player's cap. */
-const SKY = [300, 40] as const;
+const SKY = [600, 40] as const;
 const ROOF = [480, 270] as const;
 const WATER = [700, 740] as const;
 const CAP = [512, 356] as const;
@@ -71,7 +71,7 @@ test('stands still while paused, but still shows every change', async ({ page, s
     await new Promise((resolve) => setTimeout(resolve, 100));
     graphics.restoreContext();
   });
-  await showArea(page, 'town', { x: 7, y: 5 });
+  await showArea(page, { map: 'town', x: 7, y: 5 });
   await settled(page);
   await expectHomeTown(page);
 
@@ -83,7 +83,7 @@ test('stands still while paused, but still shows every change', async ({ page, s
 test('every area can be drawn', async ({ page, site }) => {
   await open(page, site);
   for (const [id, x, y] of [['route', 11, 10], ['pond', 5, 9], ['valley', 13, 9], ['gym', 7, 8]] as const) {
-    await showArea(page, id, { x, y });
+    await showArea(page, { map: id, x, y });
     await expect.poll(() => where(page)).toEqual({ map: id, x, y });
     await settled(page);
     await page.waitForTimeout(100);
