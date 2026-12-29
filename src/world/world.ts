@@ -238,7 +238,7 @@ export function createWorld({ renderer, graphicsCard }: Drawing, stage: Stage, {
     showArea(map, inIt) {
       const blocks = buildArea(map);
       land.geometry.dispose();
-      land.geometry = toGeometry(blocks, true);
+      land.geometry = toGeometry(blocks, { fromAbove: true, coarse: !graphicsCard });
       landShadow.geometry.dispose();
       landShadow.geometry = toShadowGeometry(blocks);
       for (const { geometry } of [land, landShadow]) {

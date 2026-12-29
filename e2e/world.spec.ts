@@ -165,6 +165,19 @@ test('draws far fewer pixels on a device without a graphics card', async ({ page
   await expectHomeTown(page);
 });
 
+test('no sky shines through the ground between the blocks', async ({ page, site }) => {
+  // The wider overlap that drawing without a graphics card needs. GitHub's machines really have none.
+  await drawWith(page, 'SwiftShader');
+  await open(page, site);
+  await showArea(page, { map: 'route', x: 12, y: 12 });
+  await settled(page);
+  await drag(page, 137);
+  await expectLooks(page, [['sky', 950, 600]]);
+  // Only sand and tall grass, which are never this blue.
+  const ground = Array.from({ length: 300 * 300 }, (_, i) => [100 + (i % 300), 380 + Math.floor(i / 300)] as const);
+  expect((await colorsAt(page, ground)).filter(([, , blue]) => blue! > 180)).toEqual([]);
+});
+
 test.describe('on a sharp screen', () => {
   // Half an iPad's size, so that it is not too much for a machine without a graphics card.
   test.use({ deviceScaleFactor: 2, viewport: { width: 512, height: 384 } });
@@ -270,13 +283,15 @@ test.describe('without 3D drawing', () => {
   // The browser complains about the missing 3D, as it should.
   test.use({ allowedProblems: /WebGL/ });
 
-  test('says so in words', async ({ page, site }) => {
-    await page.addInitScript(() => {
+  for (const answer of ['nothing', 'an error']) test(`says so in words when the browser answers with ${answer}`, async ({ page, site }) => {
+    await page.addInitScript((fails) => {
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
-        return kind.startsWith('webgl') ? null : getContext.call(this, kind as '2d', ...(rest as []));
+        if (!kind.startsWith('webgl')) return getContext.call(this, kind as '2d', ...(rest as []));
+        if (fails) throw new Error('WebGL is blocked');
+        return null;
       } as typeof getContext;
-    });
+    }, answer === 'an error');
     await page.goto(site.url('my-game'));
     await expect(page.getByText(words.noWorld)).toBeVisible();
     const box = (await page.locator('.panel').boundingBox())!;

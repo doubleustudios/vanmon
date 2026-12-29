@@ -82,7 +82,7 @@ describe('meshVoxels', () => {
     g.set(2, 2, 0, 0xff0000); // in the air
     const all = squares(meshVoxels(g));
     expect(all).toHaveLength(16);
-    expect(squares(meshVoxels(g, true))).toEqual(all.filter((side) => !side.startsWith('0,-1,0')));
+    expect(squares(meshVoxels(g, { fromAbove: true }))).toEqual(all.filter((side) => !side.startsWith('0,-1,0')));
   });
 
   it('joins sides next to each other that look the same', () => {
@@ -100,22 +100,26 @@ describe('meshVoxels', () => {
     expect(range(indices.length / 6).filter((i) => normals[indices[i * 6]! * 3 + 1] === 1)).toHaveLength(9);
   });
 
-  it('lets a joined piece overlap its neighbours by a hair, so nothing shines through between them', () => {
+  it.each([
+    // Too little for anyone to see: a block is about 17 of an iPad's pixels.
+    ['a graphics card', false, 0.001, 0.004],
+    // A block is about 4 pixels then, and the drawing is exact to a sixteenth of one.
+    ['no graphics card', true, 1 / 16 / 4, 0.03],
+  ])('lets a joined piece overlap its neighbours by a hair with %s', (_, coarse, least, most) => {
     const g = new VoxelGrid(4, 1, 2);
     g.box(0, 0, 0, 3, 0, 0, 0xffffff);
     for (const x of range(4)) g.set(x, 0, 1, 0x100000 * (x + 1));
-    const { positions, normals, indices } = meshVoxels(g);
+    const { positions, normals, indices } = meshVoxels(g, { coarse });
     const tops = range(indices.length / 6)
       .map((piece) => [...new Set(indices.slice(piece * 6, piece * 6 + 6))])
       .filter(([corner]) => normals[corner! * 3 + 1] === 1)
       .map((corners) => [0, 2].map((k) => corners.map((corner) => positions[corner * 3 + k]!)).map((at) => [Math.min(...at), Math.max(...at)]));
     const joined = tops.find(([across]) => across![1]! - across![0]! > 3)!;
     for (const [[low, high], [from, to]] of [[joined[0]!, [0, 4]], [joined[1]!, [0, 1]]] as const) {
-      expect(from! - low!).toBeGreaterThan(0.001);
-      expect(high! - to!).toBeGreaterThan(0.001);
-      // Too little for anyone to see: a block is about 17 of an iPad's pixels.
-      expect(from! - low!).toBeLessThan(0.004);
-      expect(high! - to!).toBeLessThan(0.004);
+      expect(from! - low!).toBeGreaterThan(least);
+      expect(high! - to!).toBeGreaterThan(least);
+      expect(from! - low!).toBeLessThan(most);
+      expect(high! - to!).toBeLessThan(most);
     }
     // It stays flat, and does not lift off the block.
     expect(new Set(positions.filter((_, i) => i % 3 === 1 && normals[i] === 1))).toEqual(new Set([1]));

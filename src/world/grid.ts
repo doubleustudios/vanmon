@@ -75,10 +75,11 @@ const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 /**
  * How far a joined piece reaches over its neighbours, in blocks. The corners of the
  * small ones beside it lie along its edge, where rounding would leave tiny gaps to
- * see the sky through. Where colours meet, the two pieces share that strip, so it is kept
- * far thinner than a pixel.
+ * see the sky through. Where colours meet, the two pieces share that strip, so it is
+ * kept far thinner than a pixel. Programs that draw without a graphics card round to
+ * a sixteenth of a pixel, and need more.
  */
-const OVERLAP = 0.002;
+const OVERLAP = { fine: 0.002, coarse: 0.02 } as const;
 
 /** How bright a corner is with 0 to 3 blocks crowding it. */
 const CROWDED = [1, 0.82, 0.68, 0.55] as const;
@@ -183,11 +184,16 @@ function crowding(blocks: Uint32Array, front: number, uStep: number, vStep: numb
 type Crowd = 0 | 1 | 2 | 3;
 const crowdsOf = (crowds: number) => [0, 2, 4, 6].map((shift) => (crowds >> shift) & 3) as [Crowd, Crowd, Crowd, Crowd];
 
-/**
- * The outside of all the blocks. One block is 1 x 1 x 1; sides that touch another block are skipped.
- * `fromAbove` also skips every underside, for what is only ever seen from above.
- */
-export function meshVoxels(grid: VoxelGrid, fromAbove = false): VoxelMesh {
+export interface MeshOptions {
+  /** Skips every underside, for what is only ever seen from above. */
+  fromAbove?: boolean;
+  /** For drawing without a graphics card, which is less exact. */
+  coarse?: boolean;
+}
+
+/** The outside of all the blocks. One block is 1 x 1 x 1; sides that touch another block are skipped. */
+export function meshVoxels(grid: VoxelGrid, { fromAbove = false, coarse = false }: MeshOptions = {}): VoxelMesh {
+  const overlap = coarse ? OVERLAP.coarse : OVERLAP.fine;
   const mesh: VoxelMesh = { positions: [], normals: [], colors: [], indices: [] };
   eachPiece(
     grid,
@@ -200,7 +206,7 @@ export function meshVoxels(grid: VoxelGrid, fromAbove = false): VoxelMesh {
       const shades = crowdsOf(look % 256).map((crowd) => CROWDED[crowd]) as [number, number, number, number];
       const middle = [0, 1, 2].map((axis) => (corners[0]![axis]! + corners[2]![axis]!) / 2);
       corners.forEach((corner, i) => {
-        mesh.positions.push(...corner.map((at, axis) => at + Math.sign(at - middle[axis]!) * OVERLAP));
+        mesh.positions.push(...corner.map((at, axis) => at + Math.sign(at - middle[axis]!) * overlap));
         mesh.normals.push(...out);
         mesh.colors.push(...rgb.map((channel) => channel * shades[i]!));
       });
