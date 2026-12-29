@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { words } from '../src/ui/words.ts';
+import { VOXELS } from '../src/world/build-area.ts';
 import { carryOn, colorsAt, expectLooks, pause, savedGame, showArea, where } from './game.ts';
-import { expect, named, open, settled, test } from './site.ts';
+import { expect, letPass, named, open, settled, stopTime, test } from './site.ts';
 
 test.use({ viewport: { width: 1024, height: 768 } });
 
@@ -12,8 +13,8 @@ const EXIT = [645, 197] as const;
 const GRASS = Array.from({ length: 325 }, (_, i) => [640 + (i % 25) * 4, 380 + Math.floor(i / 25) * 4] as const);
 
 /** Home Town as it opens on an iPad: sky, roof, water, the player's cap, and the house's shadow on the sand. */
-const expectHomeTown = (page: Page) =>
-  expectLooks(page, [['sky', 600, 40], ['roof', 480, 270], ['water', 700, 740], ['gold', 512, 356], ['shadow', 645, 260], ['sand', 720, 260]]);
+const HOME_TOWN = [['sky', 600, 40], ['roof', 480, 270], ['water', 700, 740], ['gold', 512, 356], ['shadow', 645, 260], ['sand', 720, 260]] as const;
+const expectHomeTown = (page: Page) => expectLooks(page, HOME_TOWN);
 
 async function drag(page: Page, across: number): Promise<void> {
   await page.mouse.move(300, 600);
@@ -109,55 +110,129 @@ test('shadows go along, and are not drawn again when nobody moves', async ({ pag
       for (let count = 0; count < 4; count += 1) await picture();
       return drawn.triangles / 4;
     });
+  await page.clock.install();
   await open(page, site);
+  await stopTime(page);
   await page.mouse.click(512, 560);
-  const walking = await triangles();
-  await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 7, y: 8 });
+  const measured = triangles();
+  // Five pictures of a walk that takes 480 ms.
+  await letPass(page, 250, 50);
+  const walking = await measured;
+  await letPass(page, 1000);
+  expect((await savedGame(page))!.position).toEqual({ map: 'town', x: 7, y: 8 });
   await expectLooks(page, [['shadow', 548, 365]]);
-  // The shadow of the land is drawn from far fewer triangles than the land. Without it, about 98,000.
-  expect(walking).toBeGreaterThan(99_000);
-  expect(walking).toBeLessThan(125_000);
+  // About 52,000. Without the land's shadow 40,000, and 74,000 if the land itself were drawn again for it.
+  expect(walking).toBeGreaterThan(45_000);
+  expect(walking).toBeLessThan(65_000);
 
   // To the right and then down, so the player has to turn to the camera at the end.
   await showArea(page, { map: 'town', x: 7, y: 5 });
-  await settled(page);
+  await letPass(page, 1000);
   await page.mouse.click(720, 480);
-  await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 10, y: 7 });
-  // Without shadows, and without the underside of the ground.
-  await expect.poll(triangles, { timeout: 5000 }).toBeLessThan(110_000);
+  await letPass(page, 2000);
+  expect((await savedGame(page))!.position).toEqual({ map: 'town', x: 10, y: 7 });
+  // About 37,000 without shadows.
+  const standing = triangles();
+  await letPass(page, 500);
+  expect(await standing).toBeLessThan(45_000);
+});
+
+/** Makes the browser say that this is what draws, whatever really does. */
+const drawWith = (page: Page, name: string) =>
+  page.addInitScript((program) => {
+    const names = 37446; // UNMASKED_RENDERER_WEBGL
+    const get = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function (what) {
+      return what === names ? program : get.call(this, what);
+    };
+    // A browser without a graphics card would refuse before it is asked for the name.
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: object) {
+      return getContext.call(this, kind as 'webgl2', { ...options, failIfMajorPerformanceCaveat: false });
+    } as typeof getContext;
+    // The picture with the shadows is the only square one.
+    const viewport = WebGL2RenderingContext.prototype.viewport;
+    WebGL2RenderingContext.prototype.viewport = function (x, y, width, height) {
+      if (width === height) Object.assign(window, { shadowSize: width });
+      viewport.call(this, x, y, width, height);
+    };
+    // The land is the only big shape that reaches further than 2 tiles.
+    const bufferData = WebGL2RenderingContext.prototype.bufferData as (...all: unknown[]) => void;
+    WebGL2RenderingContext.prototype.bufferData = function (this: WebGL2RenderingContext, ...all: unknown[]) {
+      const [, numbers] = all;
+      if (numbers instanceof Float32Array && numbers.length > 100_000 && numbers.some((at) => at > 2)) Object.assign(window, { land: numbers });
+      bufferData.apply(this, all);
+    } as typeof WebGL2RenderingContext.prototype.bufferData;
+  }, name);
+
+/** Whether edges are smoothed, how many pixels wide the picture with the shadows is, and how far the land's pieces overlap, in blocks. */
+const fineness = (page: Page) =>
+  page.evaluate((voxels) => {
+    const { shadowSize, land } = window as unknown as { shadowSize: number; land: Float32Array };
+    const beyond = land.reduce((most, at) => Math.max(most, Math.abs(at * voxels - Math.round(at * voxels))), 0);
+    return {
+      smooth: document.querySelector('canvas')!.getContext('webgl2')!.getContextAttributes()!.antialias,
+      shadows: shadowSize,
+      overlap: Number(beyond.toFixed(3)),
+    };
+  }, VOXELS);
+
+const canvasWidth = (page: Page) => page.evaluate(() => document.querySelector('canvas')!.width);
+
+test('draws far fewer pixels on a device without a graphics card', async ({ page, site }) => {
+  await drawWith(page, 'SwiftShader');
+  await open(page, site);
+  expect(await canvasWidth(page)).toBe(1024 / 2);
+  expect(await fineness(page)).toEqual({ smooth: false, shadows: 1024, overlap: 0.05 });
+  await expectHomeTown(page);
+});
+
+test('no sky shines through the ground between the blocks', async ({ page, site }) => {
+  // The wider overlap that drawing without a graphics card needs. GitHub's machines really have none.
+  await drawWith(page, 'SwiftShader');
+  await open(page, site);
+  /** Finds sky in a part of the picture with only sand, grass and wall in it, which are all more red than blue. */
+  const skyIn = async (left: number, top: number, width: number, height: number) => {
+    const places = Array.from({ length: width * height }, (_, i) => [left + (i % width), top + Math.floor(i / width)] as const);
+    const colors = await colorsAt(page, places);
+    return places.filter((_, i) => colors[i]![2]! >= colors[i]![0]!);
+  };
+  // Two views that had dots of sky in them when the overlap was smaller.
+  await drag(page, 131);
+  await drag(page, 131);
+  await page.waitForTimeout(300);
+  // The foot of the house's wall.
+  expect(await skyIn(440, 495, 60, 30)).toEqual([]);
+  await showArea(page, { map: 'route', x: 12, y: 12 });
+  await settled(page);
+  await drag(page, 137);
+  await expectLooks(page, [['sky', 950, 600]]);
+  expect(await skyIn(100, 380, 300, 300)).toEqual([]);
 });
 
 test.describe('on a sharp screen', () => {
-  test.use({ deviceScaleFactor: 2 });
+  // Half an iPad's size, so that it is not too much for a machine without a graphics card.
+  test.use({ deviceScaleFactor: 2, viewport: { width: 512, height: 384 } });
 
   test('draws less sharply once walking turns out to be slow', async ({ page, site }) => {
+    await drawWith(page, 'Apple GPU');
+    await page.clock.install();
     await open(page, site);
-    const width = () => page.evaluate(() => document.querySelector('canvas')!.width);
-    expect(await width()).toBe(2 * 1024);
-    // From now on every picture takes at least 40 ms.
-    await page.evaluate(() => {
-      const draw = window.requestAnimationFrame.bind(window);
-      window.requestAnimationFrame = (next) => window.setTimeout(() => draw(next), 40);
-    });
+    expect(await canvasWidth(page)).toBe(2 * 512);
+    expect(await fineness(page)).toEqual({ smooth: true, shadows: 2048, overlap: 0.002 });
+    // From now on there are only 10 pictures a second.
+    await stopTime(page);
     // Standing still says nothing about how smooth walking is.
-    // Long enough, and with enough pictures, for it to be judged if it were.
-    await page.evaluate(async () => {
-      const start = performance.now();
-      for (let count = 0; count < 45 || performance.now() - start < 5000; count += 1) {
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-    });
-    expect(await width()).toBe(2 * 1024);
-    let taps = 0;
-    await expect
-      .poll(async () => {
-        await page.mouse.click((taps += 1) % 2 ? 300 : 900, 560);
-        return width();
-      }, { intervals: [1000], timeout: 40_000 })
-      .toBeLessThan(2 * 1024);
+    await letPass(page, 4500);
+    expect(await canvasWidth(page)).toBe(2 * 512);
+    for (let taps = 0; taps < 10 && (await canvasWidth(page)) === 2 * 512; taps += 1) {
+      await page.mouse.click(taps % 2 ? 450 : 150, 280);
+      await letPass(page, 1000);
+    }
+    expect(await canvasWidth(page)).toBe(1.5 * 512);
     await showArea(page, { map: 'town', x: 7, y: 5 });
-    await settled(page);
-    await expectHomeTown(page);
+    await letPass(page, 1000);
+    await expectLooks(page, HOME_TOWN.map(([look, x, y]) => [look, Math.floor(x / 2), Math.floor(y / 2)] as const));
   });
 });
 
@@ -166,13 +241,13 @@ test('counts the pictures for grown-ups who ask for it', async ({ page, site }) 
   await expect(page.getByText(/fps/)).toHaveCount(0);
   await page.goto(`${page.url()}?fps`);
   await named(page, words.play).click();
-  await expect(page.getByRole('button', { name: /^\d+ fps, slowest \d+, sharpness 1$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^\d+ fps, slowest \d+, sharpness (1|0\.5)$/ })).toBeVisible();
 });
 
 test('a ring shows where a tap leads, and goes away', async ({ page, site }) => {
   await page.clock.install();
   await open(page, site);
-  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await stopTime(page);
   await page.mouse.click(720, 420);
   await page.clock.runFor(100);
   const yellow = async () => (await colorsAt(page, GRASS)).filter(([r, g, b]) => r! > 200 && g! > 180 && b! < 110).length;
@@ -228,13 +303,15 @@ test.describe('without 3D drawing', () => {
   // The browser complains about the missing 3D, as it should.
   test.use({ allowedProblems: /WebGL/ });
 
-  test('says so in words', async ({ page, site }) => {
-    await page.addInitScript(() => {
+  for (const answer of ['nothing', 'an error']) test(`says so in words when the browser answers with ${answer}`, async ({ page, site }) => {
+    await page.addInitScript((fails) => {
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
-        return kind.startsWith('webgl') ? null : getContext.call(this, kind as '2d', ...(rest as []));
+        if (!kind.startsWith('webgl')) return getContext.call(this, kind as '2d', ...(rest as []));
+        if (fails) throw new Error('WebGL is blocked');
+        return null;
       } as typeof getContext;
-    });
+    }, answer === 'an error');
     await page.goto(site.url('my-game'));
     await expect(page.getByText(words.noWorld)).toBeVisible();
     const box = (await page.locator('.panel').boundingBox())!;

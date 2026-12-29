@@ -4,8 +4,8 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',
   fullyParallel: true,
-  timeout: 60_000,
-  // GitHub's machines have no graphics card, so the game runs slowly there.
+  // GitHub's machines have no graphics card and two slow processors, so the game runs slowly there.
+  timeout: process.env.CI ? 120_000 : 60_000,
   expect: { timeout: 15_000 },
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,

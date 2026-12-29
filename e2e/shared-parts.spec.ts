@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { theme } from '../src/theme.ts';
 import { words } from '../src/ui/words.ts';
 import { savedGame, setLuck, showArea, where } from './game.ts';
-import { expect, named, open, openTitle, pickBuddy, settled, test } from './site.ts';
+import { expect, named, open, openTitle, pickBuddy, settled, stopTime, test } from './site.ts';
 
 test.use({ viewport: { width: 1024, height: 768 } });
 
@@ -88,17 +88,20 @@ test.describe('changing screens', () => {
     page.evaluate(() => (window as unknown as { log: { times: number[]; screens: number } }).log);
 
   test('fades for the time in the theme, and a double tap starts one change', async ({ page, site }) => {
+    await page.clock.install();
     await openTitle(page, site);
+    await stopTime(page);
     await watch(page);
     await named(page, words.play).dblclick();
-    await expect.poll(async () => (await log(page)).times.length).toBe(2);
-    await page.waitForTimeout(600);
+    await page.clock.runFor(theme.motion.screenMs - 1);
+    expect((await log(page)).times).toHaveLength(1);
+    await page.clock.runFor(1);
+    expect((await log(page)).times).toHaveLength(2);
+    // Long enough for a second change, if there were one.
+    await page.clock.runFor(theme.motion.screenMs * 2);
     const { times, screens } = await log(page);
-    expect(screens).toBe(1);
     expect(times).toHaveLength(2);
-    const took = times[1]! - times[0]!;
-    expect(took).toBeGreaterThanOrEqual(theme.motion.screenMs - 5);
-    expect(took).toBeLessThan(theme.motion.screenMs + 250);
+    expect(screens).toBe(1);
   });
 
   test('nothing fades or hops for someone who asked for less movement, and all can still be played', async ({ page, site }) => {

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { words } from '../src/ui/words.ts';
 import { beat, expectLooks, hurtEveryone, savedGame, showArea, where } from './game.ts';
-import { expect, named, open, openTitle, pickBuddy, settled, test } from './site.ts';
+import { expect, letPass, named, open, openTitle, pickBuddy, settled, stopTime, test } from './site.ts';
 
 test.use({ viewport: { width: 1024, height: 768 } });
 
@@ -66,11 +66,17 @@ test('walks up to a trainer, who says hello out loud', async ({ page, site }) =>
 });
 
 test('forgets the trainer when somewhere else is tapped on the way', async ({ page, site }) => {
+  await page.clock.install();
   await open(page, site);
+  await expectLooks(page, [['gold', ...FACE]]);
+  await stopTime(page);
   await page.mouse.click(...FACE);
-  // At once, before the view has moved: right in front of him, but not because of him.
+  // In the middle of the first step, with the view as good as where it was: right in front of him, but not because of him.
+  await letPass(page, 20, 20);
   await page.mouse.click(826, 400);
-  await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 12, y: 5 });
+  // The walk takes less than a second.
+  await letPass(page, 2000);
+  expect((await savedGame(page))!.position).toEqual({ map: 'town', x: 12, y: 5 });
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 

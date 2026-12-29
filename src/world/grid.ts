@@ -72,6 +72,16 @@ const SIDES: readonly Side[] = ([0, 1, 2] as const).flatMap((axis) => {
 });
 const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 
+/**
+ * How far a joined piece reaches over its neighbours, in blocks. The corners of the
+ * small ones beside it lie along its edge, where rounding would leave tiny gaps to
+ * see the sky through. Where colours meet, the two pieces share that strip, so it is
+ * kept far thinner than a pixel. Programs that draw without a graphics card round to
+ * a sixteenth of a pixel, and need more: at 0.03 a dot of sky was still seen in one
+ * picture out of 25, at 0.05 in none of 200.
+ */
+const OVERLAP = { fine: 0.002, coarse: 0.05 } as const;
+
 /** How bright a corner is with 0 to 3 blocks crowding it. */
 const CROWDED = [1, 0.82, 0.68, 0.55] as const;
 
@@ -80,121 +90,149 @@ const toLinear = (channel: number) => {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
 
-/**
- * The outside of all the blocks. One block is 1 x 1 x 1; sides that touch another block are skipped.
- * `onFloor` also skips the underside of the lowest blocks, for what is only ever seen from above.
- */
-export function meshVoxels(grid: VoxelGrid, onFloor = false): VoxelMesh {
-  const mesh: VoxelMesh = { positions: [], normals: [], colors: [], indices: [] };
-  const filled = (x: number, y: number, z: number) => (grid.get(x, y, z) === null ? 0 : 1);
-
-  const addSide = (x: number, y: number, z: number, { out, u, v }: Side, rgb: Triple) => {
-    // The empty space in front of this side; its neighbours are what crowds the corners.
-    const [fx, fy, fz] = [x + out[0], y + out[1], z + out[2]];
-    // Sides facing right, up or towards you sit one block further along.
-    const [bx, by, bz] = [x + Math.max(0, out[0]), y + Math.max(0, out[1]), z + Math.max(0, out[2])];
-    const first = mesh.positions.length / 3;
-    const shades = CORNERS.map(([cu, cv]) => {
-      mesh.positions.push(bx + u[0] * cu + v[0] * cv, by + u[1] * cu + v[1] * cv, bz + u[2] * cu + v[2] * cv);
-      mesh.normals.push(...out);
-      const [du, dv] = [cu ? 1 : -1, cv ? 1 : -1];
-      const besideU = filled(fx + u[0] * du, fy + u[1] * du, fz + u[2] * du);
-      const besideV = filled(fx + v[0] * dv, fy + v[1] * dv, fz + v[2] * dv);
-      const diagonal = filled(
-        fx + u[0] * du + v[0] * dv,
-        fy + u[1] * du + v[1] * dv,
-        fz + u[2] * du + v[2] * dv,
-      );
-      const crowd = besideU && besideV ? 3 : besideU + besideV + diagonal;
-      const shade = CROWDED[crowd as 0 | 1 | 2 | 3];
-      mesh.colors.push(rgb[0] * shade, rgb[1] * shade, rgb[2] * shade);
-      return shade;
-    }) as [number, number, number, number];
-    // Cut the square so a single dark corner stays in its own triangle.
-    const order = shades[0] + shades[2] >= shades[1] + shades[3] ? [0, 1, 2, 0, 2, 3] : [0, 1, 3, 1, 2, 3];
-    for (const corner of order) mesh.indices.push(first + corner);
-  };
-
+/** Colour + 1 of each block, with an empty rim, so that no neighbour is ever outside it. */
+function withRim(grid: VoxelGrid) {
+  const [rowStep, layerStep] = [grid.width + 2, (grid.width + 2) * (grid.depth + 2)];
+  const start = 1 + rowStep + layerStep;
+  const blocks = new Uint32Array(layerStep * (grid.height + 2));
   for (let y = 0; y < grid.height; y += 1) {
     for (let z = 0; z < grid.depth; z += 1) {
       for (let x = 0; x < grid.width; x += 1) {
         const color = grid.get(x, y, z);
-        if (color === null) continue;
-        const rgb: Triple = [toLinear(color >> 16), toLinear((color >> 8) & 255), toLinear(color & 255)];
-        for (const side of SIDES) {
-          if (onFloor && y === 0 && side.out[1] < 0) continue;
-          if (!filled(x + side.out[0], y + side.out[1], z + side.out[2])) addSide(x, y, z, side, rgb);
-        }
+        if (color !== null) blocks[start + x + y * layerStep + z * rowStep] = color + 1;
       }
     }
   }
-  return mesh;
+  return { blocks, start, steps: [1, layerStep, rowStep] as Triple };
 }
 
 /**
- * The same outside, in as few flat pieces as is easy, with no colours: all that
- * a shadow needs. A wall of many blocks is one piece.
+ * Finds the outside of all the blocks, layer by layer, and joins neighbouring sides
+ * that look the same into rectangles, as few as is easy.
  */
-export function outline(grid: VoxelGrid): Pick<VoxelMesh, 'positions' | 'indices'> {
-  const positions: number[] = [];
-  const indices: number[] = [];
+function eachPiece(
+  grid: VoxelGrid,
+  skip: (out: Triple, layer: number) => boolean,
+  /**
+   * A number above 0 for how a side looks, the same for sides that look the same. Two
+   * neighbours agree about the corners they share, so if they look the same, they do
+   * not change from one to the other, and nor does the piece they make. Given the block, the empty place in front of it, and the steps along u and v.
+   */
+  lookOf: (blocks: Uint32Array, block: number, front: number, uStep: number, vStep: number) => number,
+  add: (corners: readonly Triple[], out: Triple, look: number) => void,
+): void {
+  const { blocks, start, steps } = withRim(grid);
   const sizes: Triple = [grid.width, grid.height, grid.depth];
-  // Where the blocks are, with an empty rim, so that no neighbour is ever outside it.
-  const [rowStep, layerStep] = [grid.width + 2, (grid.width + 2) * (grid.depth + 2)];
-  const steps: Triple = [1, layerStep, rowStep];
-  const start = 1 + rowStep + layerStep;
-  const blocks = new Uint8Array(layerStep * (grid.height + 2));
-  for (let y = 0; y < grid.height; y += 1) {
-    for (let z = 0; z < grid.depth; z += 1) {
-      for (let x = 0; x < grid.width; x += 1) {
-        if (grid.get(x, y, z) !== null) blocks[start + x + y * layerStep + z * rowStep] = 1;
-      }
-    }
-  }
-
   for (const { out, u, v } of SIDES) {
     const [outAxis, uAxis, vAxis] = [out, u, v].map((way) => way.findIndex(Boolean) as Axis) as [Axis, Axis, Axis];
     const [deep, wide, high] = [sizes[outAxis], sizes[uAxis], sizes[vAxis]];
     const [outStep, uStep, vStep] = [steps[outAxis], steps[uAxis], steps[vAxis]];
     const facing = out[outAxis];
-    /** The sides of this layer that can be seen and are in no piece yet. */
-    const open = new Uint8Array(wide * high);
-    // Nothing ever lies under the lowest blocks.
-    for (let d = outAxis === 1 && facing < 0 ? 1 : 0; d < deep; d += 1) {
+    /** How each side of this layer looks, row by row. 0 is no side, or one that is in a piece already. */
+    const looks = new Float64Array(wide * high);
+    for (let d = 0; d < deep; d += 1) {
+      if (skip(out, d)) continue;
       let any = false;
       for (let b = 0; b < high; b += 1) {
         let block = start + d * outStep + b * vStep;
         for (let a = 0; a < wide; a += 1, block += uStep) {
-          if (!blocks[block] || blocks[block + facing * outStep]) continue;
-          open[b * wide + a] = 1;
+          const front = block + facing * outStep;
+          if (!blocks[block] || blocks[front]) continue;
+          looks[b * wide + a] = lookOf(blocks, block, front, uStep, vStep);
           any = true;
         }
       }
       if (!any) continue;
       for (let b = 0; b < high; b += 1) {
         for (let a = 0; a < wide; a += 1) {
-          if (!open[b * wide + a]) continue;
+          const look = looks[b * wide + a]!;
+          if (!look) continue;
           let right = a + 1;
-          while (right < wide && open[b * wide + right]) right += 1;
+          while (right < wide && looks[b * wide + right] === look) right += 1;
           let top = b + 1;
           for (; top < high; top += 1) {
             let i = a;
-            while (i < right && open[top * wide + i]) i += 1;
+            while (i < right && looks[top * wide + i] === look) i += 1;
             if (i < right) break;
           }
-          for (let row = b; row < top; row += 1) open.fill(0, row * wide + a, row * wide + right);
-          const first = positions.length / 3;
-          for (const [cu, cv] of CORNERS) {
+          for (let row = b; row < top; row += 1) looks.fill(0, row * wide + a, row * wide + right);
+          const corners = CORNERS.map(([cu, cv]) => {
             const corner: Triple = [0, 0, 0];
+            // Sides facing right, up or towards you sit one block further along.
             corner[outAxis] = d + Math.max(0, facing);
             corner[uAxis] = cu ? right : a;
             corner[vAxis] = cv ? top : b;
-            positions.push(...corner);
-          }
-          for (const corner of [0, 1, 2, 0, 2, 3]) indices.push(first + corner);
+            return corner;
+          });
+          add(corners, out, look);
         }
       }
     }
   }
+}
+
+/** How crowded the four corners of a side are, 0 to 3 each, in one number below 256. */
+function crowding(blocks: Uint32Array, front: number, uStep: number, vStep: number): number {
+  let crowds = 0;
+  CORNERS.forEach(([cu, cv], corner) => {
+    const [du, dv] = [cu ? uStep : -uStep, cv ? vStep : -vStep];
+    const [besideU, besideV, diagonal] = [blocks[front + du], blocks[front + dv], blocks[front + du + dv]].map((block) => (block ? 1 : 0)) as Triple;
+    const crowd = besideU && besideV ? 3 : besideU + besideV + diagonal;
+    crowds += crowd << (corner * 2);
+  });
+  return crowds;
+}
+type Crowd = 0 | 1 | 2 | 3;
+const crowdsOf = (crowds: number) => [0, 2, 4, 6].map((shift) => (crowds >> shift) & 3) as [Crowd, Crowd, Crowd, Crowd];
+
+export interface MeshOptions {
+  /** Skips every underside, for what is only ever seen from above. */
+  fromAbove?: boolean;
+  /** For drawing without a graphics card, which is less exact. */
+  coarse?: boolean;
+}
+
+/** The outside of all the blocks. One block is 1 x 1 x 1; sides that touch another block are skipped. */
+export function meshVoxels(grid: VoxelGrid, { fromAbove = false, coarse = false }: MeshOptions = {}): VoxelMesh {
+  const overlap = coarse ? OVERLAP.coarse : OVERLAP.fine;
+  const mesh: VoxelMesh = { positions: [], normals: [], colors: [], indices: [] };
+  eachPiece(
+    grid,
+    (out) => fromAbove && out[1] < 0,
+    (blocks, block, front, uStep, vStep) => blocks[block]! * 256 + crowding(blocks, front, uStep, vStep),
+    (corners, out, look) => {
+      const first = mesh.positions.length / 3;
+      const color = Math.floor(look / 256) - 1;
+      const rgb = [toLinear(color >> 16), toLinear((color >> 8) & 255), toLinear(color & 255)];
+      const shades = crowdsOf(look % 256).map((crowd) => CROWDED[crowd]) as [number, number, number, number];
+      const middle = [0, 1, 2].map((axis) => (corners[0]![axis]! + corners[2]![axis]!) / 2);
+      corners.forEach((corner, i) => {
+        mesh.positions.push(...corner.map((at, axis) => at + Math.sign(at - middle[axis]!) * overlap));
+        mesh.normals.push(...out);
+        mesh.colors.push(...rgb.map((channel) => channel * shades[i]!));
+      });
+      // Cut the square so a single dark corner stays in its own triangle.
+      const order = shades[0] + shades[2] >= shades[1] + shades[3] ? [0, 1, 2, 0, 2, 3] : [0, 1, 3, 1, 2, 3];
+      for (const corner of order) mesh.indices.push(first + corner);
+    },
+  );
+  return mesh;
+}
+
+/** The same outside with no colours, all that a shadow needs. A wall of many blocks is one piece. */
+export function outline(grid: VoxelGrid): Pick<VoxelMesh, 'positions' | 'indices'> {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  eachPiece(
+    grid,
+    // Nothing ever lies under the lowest blocks.
+    (out, layer) => layer === 0 && out[1] < 0,
+    () => 1,
+    (corners) => {
+      const first = positions.length / 3;
+      for (const corner of corners) positions.push(...corner);
+      for (const corner of [0, 1, 2, 0, 2, 3]) indices.push(first + corner);
+    },
+  );
   return { positions, indices };
 }

@@ -1,12 +1,11 @@
 import { BufferGeometry, Float32BufferAttribute, type Material, Mesh, MeshLambertMaterial } from 'three';
-import { meshVoxels, outline, type VoxelGrid } from './grid.ts';
+import { type MeshOptions, meshVoxels, outline, type VoxelGrid } from './grid.ts';
 
 /** Every block is painted with this. Its colour comes from the block itself. */
 export const blockMaterial = new MeshLambertMaterial({ vertexColors: true });
 
-/** `onFloor` leaves out the underside, for what is only ever seen from above. */
-export function toGeometry(grid: VoxelGrid, onFloor = false): BufferGeometry {
-  const { positions, normals, colors, indices } = meshVoxels(grid, onFloor);
+export function toGeometry(grid: VoxelGrid, options?: MeshOptions): BufferGeometry {
+  const { positions, normals, colors, indices } = meshVoxels(grid, options);
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));

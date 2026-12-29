@@ -57,8 +57,8 @@ const dice = { roll: Math.random };
 
 const speciesById = (id: string): SpeciesDef => CREATURES.species.find((species) => species.id === id)!;
 
-const renderer = openRenderer();
-const world = renderer && createWorld(renderer, kit.stage, { onTap: goTo, onFrame: passTime });
+const drawing = openRenderer();
+const world = drawing && createWorld(drawing, kit.stage, { onTap: goTo, onFrame: passTime });
 
 /** Says that the game is not being kept, whenever that is so. */
 const notKept = text('p', words.notKept, 'not-kept');
