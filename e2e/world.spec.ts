@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { words } from '../src/ui/words.ts';
 import { VOXELS } from '../src/world/build-area.ts';
 import { carryOn, colorsAt, expectLooks, pause, savedGame, showArea, where } from './game.ts';
-import { expect, named, open, settled, test } from './site.ts';
+import { expect, letPass, named, open, settled, stopTime, test } from './site.ts';
 
 test.use({ viewport: { width: 1024, height: 768 } });
 
@@ -13,8 +13,8 @@ const EXIT = [645, 197] as const;
 const GRASS = Array.from({ length: 325 }, (_, i) => [640 + (i % 25) * 4, 380 + Math.floor(i / 25) * 4] as const);
 
 /** Home Town as it opens on an iPad: sky, roof, water, the player's cap, and the house's shadow on the sand. */
-const expectHomeTown = (page: Page) =>
-  expectLooks(page, [['sky', 600, 40], ['roof', 480, 270], ['water', 700, 740], ['gold', 512, 356], ['shadow', 645, 260], ['sand', 720, 260]]);
+const HOME_TOWN = [['sky', 600, 40], ['roof', 480, 270], ['water', 700, 740], ['gold', 512, 356], ['shadow', 645, 260], ['sand', 720, 260]] as const;
+const expectHomeTown = (page: Page) => expectLooks(page, HOME_TOWN);
 
 async function drag(page: Page, across: number): Promise<void> {
   await page.mouse.move(300, 600);
@@ -110,10 +110,16 @@ test('shadows go along, and are not drawn again when nobody moves', async ({ pag
       for (let count = 0; count < 4; count += 1) await picture();
       return drawn.triangles / 4;
     });
+  await page.clock.install();
   await open(page, site);
+  await stopTime(page);
   await page.mouse.click(512, 560);
-  const walking = await triangles();
-  await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 7, y: 8 });
+  const measured = triangles();
+  // Five pictures of a walk that takes 480 ms.
+  await letPass(page, 250, 50);
+  const walking = await measured;
+  await letPass(page, 1000);
+  expect((await savedGame(page))!.position).toEqual({ map: 'town', x: 7, y: 8 });
   await expectLooks(page, [['shadow', 548, 365]]);
   // About 52,000. Without the land's shadow 40,000, and 74,000 if the land itself were drawn again for it.
   expect(walking).toBeGreaterThan(45_000);
@@ -121,11 +127,14 @@ test('shadows go along, and are not drawn again when nobody moves', async ({ pag
 
   // To the right and then down, so the player has to turn to the camera at the end.
   await showArea(page, { map: 'town', x: 7, y: 5 });
-  await settled(page);
+  await letPass(page, 1000);
   await page.mouse.click(720, 480);
-  await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 10, y: 7 });
+  await letPass(page, 2000);
+  expect((await savedGame(page))!.position).toEqual({ map: 'town', x: 10, y: 7 });
   // About 37,000 without shadows.
-  await expect.poll(triangles, { timeout: 5000 }).toBeLessThan(45_000);
+  const standing = triangles();
+  await letPass(page, 500);
+  expect(await standing).toBeLessThan(45_000);
 });
 
 /** Makes the browser say that this is what draws, whatever really does. */
@@ -207,35 +216,23 @@ test.describe('on a sharp screen', () => {
 
   test('draws less sharply once walking turns out to be slow', async ({ page, site }) => {
     await drawWith(page, 'Apple GPU');
+    await page.clock.install();
     await open(page, site);
-    const width = () => canvasWidth(page);
-    expect(await width()).toBe(2 * 512);
+    expect(await canvasWidth(page)).toBe(2 * 512);
     expect(await fineness(page)).toEqual({ smooth: true, shadows: 2048, overlap: 0.002 });
-    // From now on every picture takes at least 40 ms.
-    await page.evaluate(() => {
-      const draw = window.requestAnimationFrame.bind(window);
-      window.requestAnimationFrame = (next) => window.setTimeout(() => draw(next), 40);
-    });
+    // From now on there are only 10 pictures a second.
+    await stopTime(page);
     // Standing still says nothing about how smooth walking is.
-    // Long enough, and with enough pictures, for it to be judged if it were.
-    await page.evaluate(async () => {
-      const start = performance.now();
-      for (let count = 0; count < 45 || performance.now() - start < 5000; count += 1) {
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-    });
-    expect(await width()).toBe(2 * 512);
-    let taps = 0;
-    await expect
-      .poll(async () => {
-        await page.mouse.click((taps += 1) % 2 ? 150 : 450, 280);
-        return width();
-      }, { intervals: [1000], timeout: 40_000 })
-      .toBeLessThan(2 * 512);
-    await page.setViewportSize({ width: 1024, height: 768 });
+    await letPass(page, 4500);
+    expect(await canvasWidth(page)).toBe(2 * 512);
+    for (let taps = 0; taps < 10 && (await canvasWidth(page)) === 2 * 512; taps += 1) {
+      await page.mouse.click(taps % 2 ? 450 : 150, 280);
+      await letPass(page, 1000);
+    }
+    expect(await canvasWidth(page)).toBe(1.5 * 512);
     await showArea(page, { map: 'town', x: 7, y: 5 });
-    await settled(page);
-    await expectHomeTown(page);
+    await letPass(page, 1000);
+    await expectLooks(page, HOME_TOWN.map(([look, x, y]) => [look, Math.floor(x / 2), Math.floor(y / 2)] as const));
   });
 });
 
@@ -250,7 +247,7 @@ test('counts the pictures for grown-ups who ask for it', async ({ page, site }) 
 test('a ring shows where a tap leads, and goes away', async ({ page, site }) => {
   await page.clock.install();
   await open(page, site);
-  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await stopTime(page);
   await page.mouse.click(720, 420);
   await page.clock.runFor(100);
   const yellow = async () => (await colorsAt(page, GRASS)).filter(([r, g, b]) => r! > 200 && g! > 180 && b! < 110).length;

@@ -66,7 +66,8 @@ test('gets a new version at the next launch, and keeps the game', async ({ page,
   await expect(page.getByText('This is the new version!')).toBeVisible();
 
   // The old files are cleared away, and the new version works offline too.
-  await expect.poll(() => page.evaluate(() => caches.keys())).toEqual([`${gameConfig.id}:next`]);
+  // First every picture has to arrive again, while the game is being drawn.
+  await expect.poll(() => page.evaluate(() => caches.keys()), { timeout: 45_000 }).toEqual([`${gameConfig.id}:next`]);
   await site.stop();
   await page.reload();
   await expect(page.getByText('This is the new version!')).toBeVisible();

@@ -98,6 +98,17 @@ export const named = (page: Page, name: string | RegExp) => page.getByRole('butt
 /** Waits until the screen has finished fading in. */
 export const settled = (page: Page) => expect(page.locator('.curtain')).not.toHaveClass(/is-moving/);
 
+/**
+ * Stops time in the game, which needs `page.clock.install()` before it is opened. Then
+ * only the test moves it on, so nothing depends on how fast the machine is.
+ */
+export const stopTime = (page: Page) => page.clock.pauseAt(new Date(Date.now() + 60_000));
+
+/** Lets time pass after stopTime, with one picture drawn for each `step`. The game never moves further than 100 ms in one. */
+export async function letPass(page: Page, ms: number, step = 100): Promise<void> {
+  for (let passed = 0; passed < ms; passed += step) await page.clock.fastForward(step);
+}
+
 /** Opens the title screen. */
 export async function openTitle(page: Page, site: Site): Promise<void> {
   await page.goto(site.url('my-game'));

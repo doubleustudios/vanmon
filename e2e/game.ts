@@ -78,7 +78,8 @@ export async function colorsAt(page: Page, places: readonly (readonly [x: number
       canvas.height = image.height;
       const context = canvas.getContext('2d')!;
       context.drawImage(image, 0, 0);
-      return spots.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+      const { data: colors, width } = context.getImageData(0, 0, canvas.width, canvas.height);
+      return spots.map(([x, y]) => [...colors.slice((y * width + x) * 4, (y * width + x) * 4 + 3)]);
     },
     [picture, places] as const,
   );

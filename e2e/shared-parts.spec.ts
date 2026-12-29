@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { theme } from '../src/theme.ts';
 import { words } from '../src/ui/words.ts';
 import { savedGame, setLuck, showArea, where } from './game.ts';
-import { expect, named, open, openTitle, pickBuddy, settled, test } from './site.ts';
+import { expect, named, open, openTitle, pickBuddy, settled, stopTime, test } from './site.ts';
 
 test.use({ viewport: { width: 1024, height: 768 } });
 
@@ -88,10 +88,9 @@ test.describe('changing screens', () => {
     page.evaluate(() => (window as unknown as { log: { times: number[]; screens: number } }).log);
 
   test('fades for the time in the theme, and a double tap starts one change', async ({ page, site }) => {
-    // The test moves the time on by itself, so a slow machine does not matter.
     await page.clock.install();
     await openTitle(page, site);
-    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    await stopTime(page);
     await watch(page);
     await named(page, words.play).dblclick();
     await page.clock.runFor(theme.motion.screenMs - 1);
