@@ -26,7 +26,6 @@ import { placeOf, turnTowards, type Walk } from '../logic/walk.ts';
 import { blockColors } from '../theme.ts';
 import { buildArea, GROUND, VOXELS } from './build-area.ts';
 import { watchFinger } from './finger.ts';
-import { hasGraphicsCard } from './graphics-card.ts';
 import { buildKid } from './kid.ts';
 import { blockMaterial, toGeometry, toModel, toShadowGeometry } from './models.ts';
 import { createPeek } from './peek.ts';
@@ -70,7 +69,9 @@ export interface World {
   mark(tile: Point): void;
 }
 
-export interface WorldEvents {
+export interface WorldOptions {
+  /** Without one, everything is drawn less finely so that it stays playable. */
+  graphicsCard: boolean;
   /**
    * A tile was tapped. It may be one nobody can walk to, or off the map.
    * `ground` is the tile at the same place if nothing were standing in front.
@@ -84,9 +85,9 @@ export interface WorldEvents {
 }
 
 /** Null when this browser cannot draw in 3D. */
-export function openRenderer(): WebGLRenderer | null {
+export function openRenderer(graphicsCard: boolean): WebGLRenderer | null {
   try {
-    return new WebGLRenderer({ antialias: hasGraphicsCard(), stencil: true });
+    return new WebGLRenderer({ antialias: graphicsCard, stencil: true });
   } catch (error) {
     console.error(error);
     return null;
@@ -95,7 +96,7 @@ export function openRenderer(): WebGLRenderer | null {
 
 const standOn = (object: Object3D, { x, y }: Point, height = 0) => object.position.set(x + 0.5, height, y + 0.5);
 
-export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFrame }: WorldEvents): World {
+export function createWorld(renderer: WebGLRenderer, stage: Stage, { graphicsCard, onTap, onFrame }: WorldOptions): World {
   renderer.shadowMap.enabled = true;
   // Only when something moves, see below, or when the browser has thrown the shadows away.
   renderer.shadowMap.autoUpdate = false;
@@ -107,14 +108,14 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
   scene.add(new HemisphereLight(blockColors.skylight, blockColors.groundlight, 2));
   const sun = new DirectionalLight(blockColors.sunlight, 2.2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(graphicsCard ? 2048 : 1024);
   sun.shadow.normalBias = 0.03;
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
 
   const land = new Mesh(undefined, blockMaterial);
   land.receiveShadow = true;
-  /** Casts the land's shadow. The land itself takes at least four times as many triangles. */
+  /** Casts the land's shadow. The land itself takes at least twice as many triangles. */
   const landShadow = new Mesh(undefined, blockMaterial);
   landShadow.castShadow = true;
   landShadow.layers.set(SHADOW_LAYER);
@@ -186,7 +187,7 @@ export function createWorld(renderer: WebGLRenderer, stage: Stage, { onTap, onFr
     },
   });
 
-  const sharpness = createSharpness();
+  const sharpness = createSharpness(graphicsCard);
   const setSharpness = () => {
     const ratio = Math.min(stage.fit.pixelRatio, sharpness.now);
     // Setting it makes a new canvas, even when it is the same.

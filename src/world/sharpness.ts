@@ -3,6 +3,8 @@
 
 /** Pixels drawn for each CSS pixel, from the sharpest down. 2 is as sharp as an iPad. */
 const STEPS = [2, 1.5, 1.25, 1] as const;
+/** Without a graphics card every pixel is slow, and soft edges are better than a game that stutters. */
+const WITHOUT_CARD = [0.5] as const;
 /** Pictures should not take longer than this: a little over 50 a second. */
 const SMOOTH_MS = 1000 / 52;
 /** How long to watch before judging. */
@@ -24,7 +26,8 @@ export interface Sharpness {
  * power ends at the least: it never shows more than 30 pictures a second, but
  * drawing less saves power too.
  */
-export function createSharpness(): Sharpness {
+export function createSharpness(graphicsCard: boolean): Sharpness {
+  const steps = graphicsCard ? STEPS : WITHOUT_CARD;
   let step = 0;
   let waits: number[] = [];
   let watched = 0;
@@ -32,14 +35,14 @@ export function createSharpness(): Sharpness {
 
   const judge = (ms: number) => {
     slow = ms > SMOOTH_MS ? slow + 1 : 0;
-    if (slow < TIMES || step === STEPS.length - 1) return;
+    if (slow < TIMES || step === steps.length - 1) return;
     slow = 0;
     step += 1;
   };
 
   return {
     get now() {
-      return STEPS[step]!;
+      return steps[step]!;
     },
     drew(ms) {
       waits.push(ms);

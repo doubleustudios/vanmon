@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createSharpness } from './sharpness.ts';
 
 /** Walks for some seconds on a device that needs so many ms a picture. Answers each sharpness there was, in turn. */
-function play(seconds: number, needs: (sharpness: number) => number, sharpness = createSharpness()): number[] {
+function play(seconds: number, needs: (sharpness: number) => number, sharpness = createSharpness(true)): number[] {
   const seen = [sharpness.now];
   for (let time = 0; time < seconds * 1000; ) {
     const ms = needs(sharpness.now);
@@ -39,7 +39,7 @@ describe('sharpness', () => {
   });
 
   it('does not mind a device that is busy for one second', () => {
-    const sharpness = createSharpness();
+    const sharpness = createSharpness(true);
     for (let spell = 0; spell < 5; spell += 1) {
       expect(play(1.2, () => 25, sharpness)).toEqual([2]);
       expect(play(5, () => SMOOTH, sharpness)).toEqual([2]);
@@ -47,21 +47,26 @@ describe('sharpness', () => {
   });
 
   it('goes down one step for one busy spell', () => {
-    const sharpness = createSharpness();
+    const sharpness = createSharpness(true);
     expect(play(5, () => 25, sharpness)).toEqual([2, 1.5]);
     expect(play(20, () => SMOOTH, sharpness)).toEqual([1.5]);
   });
 
   it('never goes back up, so the picture does not keep changing', () => {
-    const sharpness = createSharpness();
+    const sharpness = createSharpness(true);
     play(20, (now) => (now > 1.5 ? 25 : SMOOTH), sharpness);
     expect(play(60, () => SMOOTH, sharpness)).toEqual([1.5]);
     // An iPad that saves power.
     expect(play(60, () => 1000 / 30)).toEqual([2, 1.5, 1.25, 1]);
   });
 
+  it('is the least at once, and stays so, without a graphics card', () => {
+    expect(play(20, () => 100, createSharpness(false))).toEqual([0.5]);
+    expect(play(20, () => SMOOTH, createSharpness(false))).toEqual([0.5]);
+  });
+
   it('goes down further in an area that is heavier', () => {
-    const sharpness = createSharpness();
+    const sharpness = createSharpness(true);
     expect(play(20, (now) => 10 + 6 * now, sharpness)).toEqual([2, 1.5]);
     expect(play(60, (now) => 14 + 7 * now, sharpness)).toEqual([1.5, 1.25, 1]);
   });

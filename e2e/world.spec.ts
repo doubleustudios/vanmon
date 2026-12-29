@@ -114,26 +114,52 @@ test('shadows go along, and are not drawn again when nobody moves', async ({ pag
   const walking = await triangles();
   await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 7, y: 8 });
   await expectLooks(page, [['shadow', 548, 365]]);
-  // The shadow of the land is drawn from far fewer triangles than the land. Without it, about 98,000.
-  expect(walking).toBeGreaterThan(99_000);
-  expect(walking).toBeLessThan(125_000);
+  // About 52,000. Without the land's shadow 40,000, and 74,000 if the land itself were drawn again for it.
+  expect(walking).toBeGreaterThan(45_000);
+  expect(walking).toBeLessThan(65_000);
 
   // To the right and then down, so the player has to turn to the camera at the end.
   await showArea(page, { map: 'town', x: 7, y: 5 });
   await settled(page);
   await page.mouse.click(720, 480);
   await expect.poll(async () => (await savedGame(page))!.position).toEqual({ map: 'town', x: 10, y: 7 });
-  // Without shadows, and without the underside of the ground.
-  await expect.poll(triangles, { timeout: 5000 }).toBeLessThan(110_000);
+  // About 37,000 without shadows.
+  await expect.poll(triangles, { timeout: 5000 }).toBeLessThan(45_000);
+});
+
+/** Makes the browser say that this is what draws, whatever really does. */
+const drawWith = (page: Page, name: string) =>
+  page.addInitScript((program) => {
+    const names = 37446; // UNMASKED_RENDERER_WEBGL
+    const get = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function (what) {
+      return what === names ? program : get.call(this, what);
+    };
+    // A browser without a graphics card would refuse before it is asked for the name.
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: object) {
+      return getContext.call(this, kind as 'webgl2', { ...options, failIfMajorPerformanceCaveat: false });
+    } as typeof getContext;
+  }, name);
+
+const canvasWidth = (page: Page) => page.evaluate(() => document.querySelector('canvas')!.width);
+
+test('draws far fewer pixels on a device without a graphics card', async ({ page, site }) => {
+  await drawWith(page, 'SwiftShader');
+  await open(page, site);
+  expect(await canvasWidth(page)).toBe(1024 / 2);
+  await expectHomeTown(page);
 });
 
 test.describe('on a sharp screen', () => {
-  test.use({ deviceScaleFactor: 2 });
+  // Half an iPad's size, so that it is not too much for a machine without a graphics card.
+  test.use({ deviceScaleFactor: 2, viewport: { width: 512, height: 384 } });
 
   test('draws less sharply once walking turns out to be slow', async ({ page, site }) => {
+    await drawWith(page, 'Apple GPU');
     await open(page, site);
-    const width = () => page.evaluate(() => document.querySelector('canvas')!.width);
-    expect(await width()).toBe(2 * 1024);
+    const width = () => canvasWidth(page);
+    expect(await width()).toBe(2 * 512);
     // From now on every picture takes at least 40 ms.
     await page.evaluate(() => {
       const draw = window.requestAnimationFrame.bind(window);
@@ -147,14 +173,15 @@ test.describe('on a sharp screen', () => {
         await new Promise((resolve) => requestAnimationFrame(resolve));
       }
     });
-    expect(await width()).toBe(2 * 1024);
+    expect(await width()).toBe(2 * 512);
     let taps = 0;
     await expect
       .poll(async () => {
-        await page.mouse.click((taps += 1) % 2 ? 300 : 900, 560);
+        await page.mouse.click((taps += 1) % 2 ? 150 : 450, 280);
         return width();
       }, { intervals: [1000], timeout: 40_000 })
-      .toBeLessThan(2 * 1024);
+      .toBeLessThan(2 * 512);
+    await page.setViewportSize({ width: 1024, height: 768 });
     await showArea(page, { map: 'town', x: 7, y: 5 });
     await settled(page);
     await expectHomeTown(page);
@@ -166,7 +193,7 @@ test('counts the pictures for grown-ups who ask for it', async ({ page, site }) 
   await expect(page.getByText(/fps/)).toHaveCount(0);
   await page.goto(`${page.url()}?fps`);
   await named(page, words.play).click();
-  await expect(page.getByRole('button', { name: /^\d+ fps, slowest \d+, sharpness 1$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^\d+ fps, slowest \d+, sharpness (1|0\.5)$/ })).toBeVisible();
 });
 
 test('a ring shows where a tap leads, and goes away', async ({ page, site }) => {

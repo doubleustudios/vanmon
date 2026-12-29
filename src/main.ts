@@ -25,6 +25,7 @@ import { titleScreen } from './ui/title-screen.ts';
 import { walkScreen, wildCard, type WalkScreen } from './ui/walk-screen.ts';
 import { words } from './ui/words.ts';
 import { loadFigure } from './world/figure.ts';
+import { hasGraphicsCard } from './world/graphics-card.ts';
 import { createWorld, openRenderer } from './world/world.ts';
 
 const kit = createKit({
@@ -57,8 +58,9 @@ const dice = { roll: Math.random };
 
 const speciesById = (id: string): SpeciesDef => CREATURES.species.find((species) => species.id === id)!;
 
-const renderer = openRenderer();
-const world = renderer && createWorld(renderer, kit.stage, { onTap: goTo, onFrame: passTime });
+const graphicsCard = hasGraphicsCard();
+const renderer = openRenderer(graphicsCard);
+const world = renderer && createWorld(renderer, kit.stage, { graphicsCard, onTap: goTo, onFrame: passTime });
 
 /** Says that the game is not being kept, whenever that is so. */
 const notKept = text('p', words.notKept, 'not-kept');

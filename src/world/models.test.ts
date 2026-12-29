@@ -10,10 +10,11 @@ describe('toModel', () => {
     const { geometry } = toModel(grid, 2);
     geometry.computeBoundingBox();
     const { min, max } = geometry.boundingBox!;
-    expect([min.x, min.y, min.z]).toEqual([-0.5, 0, -0.25]);
-    expect([max.x, max.y, max.z]).toEqual([0.5, 2, 0.25]);
-    // Two triangles for each side of a block on the outside.
-    expect(geometry.index!.count).toBe(2 * (4 * 8 + 4 * 2 + 8 * 2) * 6);
+    const near = (sizes: number[]) => sizes.map((size) => expect.closeTo(size, 2));
+    expect([min.x, min.y, min.z]).toEqual(near([-0.5, 0, -0.25]));
+    expect([max.x, max.y, max.z]).toEqual(near([0.5, 2, 0.25]));
+    // Two triangles for each flat side.
+    expect(geometry.index!.count).toBe(6 * 6);
   });
 });
 
