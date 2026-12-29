@@ -174,7 +174,7 @@ test('draws far fewer pixels on a device without a graphics card', async ({ page
   await drawWith(page, 'SwiftShader');
   await open(page, site);
   expect(await canvasWidth(page)).toBe(1024 / 2);
-  expect(await fineness(page)).toEqual({ smooth: false, shadows: 1024, overlap: 0.03 });
+  expect(await fineness(page)).toEqual({ smooth: false, shadows: 1024, overlap: 0.05 });
   await expectHomeTown(page);
 });
 
@@ -182,13 +182,23 @@ test('no sky shines through the ground between the blocks', async ({ page, site 
   // The wider overlap that drawing without a graphics card needs. GitHub's machines really have none.
   await drawWith(page, 'SwiftShader');
   await open(page, site);
+  /** Finds sky in a part of the picture with only sand, grass and wall in it, which are all more red than blue. */
+  const skyIn = async (left: number, top: number, width: number, height: number) => {
+    const places = Array.from({ length: width * height }, (_, i) => [left + (i % width), top + Math.floor(i / width)] as const);
+    const colors = await colorsAt(page, places);
+    return places.filter((_, i) => colors[i]![2]! >= colors[i]![0]!);
+  };
+  // Two views that had dots of sky in them when the overlap was smaller.
+  await drag(page, 131);
+  await drag(page, 131);
+  await page.waitForTimeout(300);
+  // The foot of the house's wall.
+  expect(await skyIn(440, 495, 60, 30)).toEqual([]);
   await showArea(page, { map: 'route', x: 12, y: 12 });
   await settled(page);
   await drag(page, 137);
   await expectLooks(page, [['sky', 950, 600]]);
-  // Only sand and tall grass, which are never this blue.
-  const ground = Array.from({ length: 300 * 300 }, (_, i) => [100 + (i % 300), 380 + Math.floor(i / 300)] as const);
-  expect((await colorsAt(page, ground)).filter(([, , blue]) => blue! > 180)).toEqual([]);
+  expect(await skyIn(100, 380, 300, 300)).toEqual([]);
 });
 
 test.describe('on a sharp screen', () => {

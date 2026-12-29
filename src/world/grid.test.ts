@@ -104,7 +104,7 @@ describe('meshVoxels', () => {
     // Too little for anyone to see: a block is about 17 of an iPad's pixels.
     ['a graphics card', false, 0.001, 0.004],
     // A block is about 4 pixels then, and less when seen at a slant. The drawing is exact to a sixteenth of one.
-    ['no graphics card', true, 1 / 16 / 4, 0.05],
+    ['no graphics card', true, 1 / 16 / 4, 0.1],
   ])('lets a joined piece overlap its neighbours by a hair with %s', (_, coarse, least, most) => {
     const g = new VoxelGrid(4, 1, 2);
     g.box(0, 0, 0, 3, 0, 0, 0xffffff);
