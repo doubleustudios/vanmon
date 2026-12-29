@@ -71,7 +71,8 @@ test('forgets the trainer when somewhere else is tapped on the way', async ({ pa
   await expectLooks(page, [['gold', ...FACE]]);
   await stopTime(page);
   await page.mouse.click(...FACE);
-  // Before the view has moved: right in front of him, but not because of him.
+  // In the middle of the first step, with the view as good as where it was: right in front of him, but not because of him.
+  await letPass(page, 20, 20);
   await page.mouse.click(826, 400);
   // The walk takes less than a second.
   await letPass(page, 2000);
