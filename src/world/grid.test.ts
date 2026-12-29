@@ -111,11 +111,11 @@ describe('meshVoxels', () => {
       .map((corners) => [0, 2].map((k) => corners.map((corner) => positions[corner * 3 + k]!)).map((at) => [Math.min(...at), Math.max(...at)]));
     const joined = tops.find(([across]) => across![1]! - across![0]! > 3)!;
     for (const [[low, high], [from, to]] of [[joined[0]!, [0, 4]], [joined[1]!, [0, 1]]] as const) {
-      expect(from! - low!).toBeGreaterThan(0.002);
-      expect(high! - to!).toBeGreaterThan(0.002);
+      expect(from! - low!).toBeGreaterThan(0.001);
+      expect(high! - to!).toBeGreaterThan(0.001);
       // Too little for anyone to see: a block is about 17 of an iPad's pixels.
-      expect(from! - low!).toBeLessThan(0.02);
-      expect(high! - to!).toBeLessThan(0.02);
+      expect(from! - low!).toBeLessThan(0.004);
+      expect(high! - to!).toBeLessThan(0.004);
     }
     // It stays flat, and does not lift off the block.
     expect(new Set(positions.filter((_, i) => i % 3 === 1 && normals[i] === 1))).toEqual(new Set([1]));
@@ -173,6 +173,25 @@ describe('meshVoxels', () => {
     const black = new VoxelGrid(1, 1, 1);
     black.set(0, 0, 0, 0x000000);
     expect(faces(black)).toBe(6);
+  });
+
+  it.each([
+    ['nothing', [], 1],
+    ['a block beside it', [[0, 1]], 0.82],
+    ['a block across the corner', [[0, 0]], 0.82],
+    ['a block beside it and one across', [[0, 1], [0, 0]], 0.68],
+    // Whatever is in the corner behind them cannot be seen.
+    ['a block on both sides', [[0, 1], [1, 0]], 0.55],
+    ['blocks all round', [[0, 1], [1, 0], [0, 0]], 0.55],
+  ] as const)('darkens the corner of a floor with %s', (_, blocks, shade) => {
+    const g = new VoxelGrid(3, 2, 3);
+    g.box(0, 0, 0, 2, 0, 2, 0xffffff);
+    for (const [x, z] of blocks) g.set(x, 1, z, 0xff0000);
+    const top = squares(meshVoxels(g)).find((side) => side.startsWith('0,1,0 at 1,1,1:'))!;
+    const shades = top.split(': ')[1]!.split(', ').map((corner) => Number(corner.split(' ')[0]));
+    // The corner where all of them meet comes first.
+    expect(shades[0]).toBeCloseTo(shade, 4);
+    expect(shades[2]).toBe(1);
   });
 
   it('cuts a square so that one dark corner stays in its own triangle', () => {

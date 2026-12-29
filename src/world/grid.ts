@@ -75,9 +75,10 @@ const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 /**
  * How far a joined piece reaches over its neighbours, in blocks. The corners of the
  * small ones beside it lie along its edge, where rounding would leave tiny gaps to
- * see the sky through. This is a tenth of a pixel on an iPad.
+ * see the sky through. Where colours meet, the two pieces share that strip, so it is kept
+ * far thinner than a pixel.
  */
-const OVERLAP = 0.005;
+const OVERLAP = 0.002;
 
 /** How bright a corner is with 0 to 3 blocks crowding it. */
 const CROWDED = [1, 0.82, 0.68, 0.55] as const;
@@ -105,16 +106,17 @@ function withRim(grid: VoxelGrid) {
 
 /**
  * Finds the outside of all the blocks, layer by layer, and joins neighbouring sides
- * that look the same into rectangles, as few as is easy. A side only joins its
- * neighbour in a direction it does not change in, so the joined piece looks the same.
+ * that look the same into rectangles, as few as is easy.
  */
 function eachPiece(
   grid: VoxelGrid,
   skip: (out: Triple, layer: number) => boolean,
-  /** A number above 0 for how a side looks, the same for sides that look the same. Given the block, the empty place in front of it, and the steps along u and v. */
+  /**
+   * A number above 0 for how a side looks, the same for sides that look the same. Two
+   * neighbours agree about the corners they share, so if they look the same, they do
+   * not change from one to the other, and nor does the piece they make. Given the block, the empty place in front of it, and the steps along u and v.
+   */
   lookOf: (blocks: Uint32Array, block: number, front: number, uStep: number, vStep: number) => number,
-  /** Whether a side that looks like this stays the same all along u, and along v. */
-  joins: (look: number) => readonly [alongU: boolean, alongV: boolean],
   add: (corners: readonly Triple[], out: Triple, look: number) => void,
 ): void {
   const { blocks, start, steps } = withRim(grid);
@@ -143,11 +145,10 @@ function eachPiece(
         for (let a = 0; a < wide; a += 1) {
           const look = looks[b * wide + a]!;
           if (!look) continue;
-          const [alongU, alongV] = joins(look);
           let right = a + 1;
-          while (alongU && right < wide && looks[b * wide + right] === look) right += 1;
+          while (right < wide && looks[b * wide + right] === look) right += 1;
           let top = b + 1;
-          for (; alongV && top < high; top += 1) {
+          for (; top < high; top += 1) {
             let i = a;
             while (i < right && looks[top * wide + i] === look) i += 1;
             if (i < right) break;
@@ -192,10 +193,6 @@ export function meshVoxels(grid: VoxelGrid, fromAbove = false): VoxelMesh {
     grid,
     (out) => fromAbove && out[1] < 0,
     (blocks, block, front, uStep, vStep) => blocks[block]! * 256 + crowding(blocks, front, uStep, vStep),
-    (look) => {
-      const [a, b, c, d] = crowdsOf(look % 256);
-      return [a === b && c === d, a === d && b === c];
-    },
     (corners, out, look) => {
       const first = mesh.positions.length / 3;
       const color = Math.floor(look / 256) - 1;
@@ -224,7 +221,6 @@ export function outline(grid: VoxelGrid): Pick<VoxelMesh, 'positions' | 'indices
     // Nothing ever lies under the lowest blocks.
     (out, layer) => layer === 0 && out[1] < 0,
     () => 1,
-    () => [true, true],
     (corners) => {
       const first = positions.length / 3;
       for (const corner of corners) positions.push(...corner);

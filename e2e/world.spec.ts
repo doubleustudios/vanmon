@@ -140,7 +140,20 @@ const drawWith = (page: Page, name: string) =>
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: object) {
       return getContext.call(this, kind as 'webgl2', { ...options, failIfMajorPerformanceCaveat: false });
     } as typeof getContext;
+    // The picture with the shadows is the only square one.
+    const viewport = WebGL2RenderingContext.prototype.viewport;
+    WebGL2RenderingContext.prototype.viewport = function (x, y, width, height) {
+      if (width === height) Object.assign(window, { shadowSize: width });
+      viewport.call(this, x, y, width, height);
+    };
   }, name);
+
+/** Whether edges are smoothed, and how many pixels wide the picture with the shadows is. */
+const fineness = (page: Page) =>
+  page.evaluate(() => ({
+    smooth: document.querySelector('canvas')!.getContext('webgl2')!.getContextAttributes()!.antialias,
+    shadows: (window as unknown as { shadowSize: number }).shadowSize,
+  }));
 
 const canvasWidth = (page: Page) => page.evaluate(() => document.querySelector('canvas')!.width);
 
@@ -148,6 +161,7 @@ test('draws far fewer pixels on a device without a graphics card', async ({ page
   await drawWith(page, 'SwiftShader');
   await open(page, site);
   expect(await canvasWidth(page)).toBe(1024 / 2);
+  expect(await fineness(page)).toEqual({ smooth: false, shadows: 1024 });
   await expectHomeTown(page);
 });
 
@@ -160,6 +174,7 @@ test.describe('on a sharp screen', () => {
     await open(page, site);
     const width = () => canvasWidth(page);
     expect(await width()).toBe(2 * 512);
+    expect(await fineness(page)).toEqual({ smooth: true, shadows: 2048 });
     // From now on every picture takes at least 40 ms.
     await page.evaluate(() => {
       const draw = window.requestAnimationFrame.bind(window);

@@ -26,6 +26,7 @@ import { placeOf, turnTowards, type Walk } from '../logic/walk.ts';
 import { blockColors } from '../theme.ts';
 import { buildArea, GROUND, VOXELS } from './build-area.ts';
 import { watchFinger } from './finger.ts';
+import { hasGraphicsCard } from './graphics-card.ts';
 import { buildKid } from './kid.ts';
 import { blockMaterial, toGeometry, toModel, toShadowGeometry } from './models.ts';
 import { createPeek } from './peek.ts';
@@ -69,9 +70,14 @@ export interface World {
   mark(tile: Point): void;
 }
 
-export interface WorldOptions {
+/** What draws the world. */
+export interface Drawing {
+  renderer: WebGLRenderer;
   /** Without one, everything is drawn less finely so that it stays playable. */
   graphicsCard: boolean;
+}
+
+export interface WorldEvents {
   /**
    * A tile was tapped. It may be one nobody can walk to, or off the map.
    * `ground` is the tile at the same place if nothing were standing in front.
@@ -85,9 +91,10 @@ export interface WorldOptions {
 }
 
 /** Null when this browser cannot draw in 3D. */
-export function openRenderer(graphicsCard: boolean): WebGLRenderer | null {
+export function openRenderer(): Drawing | null {
   try {
-    return new WebGLRenderer({ antialias: graphicsCard, stencil: true });
+    const graphicsCard = hasGraphicsCard();
+    return { renderer: new WebGLRenderer({ antialias: graphicsCard, stencil: true }), graphicsCard };
   } catch (error) {
     console.error(error);
     return null;
@@ -96,7 +103,7 @@ export function openRenderer(graphicsCard: boolean): WebGLRenderer | null {
 
 const standOn = (object: Object3D, { x, y }: Point, height = 0) => object.position.set(x + 0.5, height, y + 0.5);
 
-export function createWorld(renderer: WebGLRenderer, stage: Stage, { graphicsCard, onTap, onFrame }: WorldOptions): World {
+export function createWorld({ renderer, graphicsCard }: Drawing, stage: Stage, { onTap, onFrame }: WorldEvents): World {
   renderer.shadowMap.enabled = true;
   // Only when something moves, see below, or when the browser has thrown the shadows away.
   renderer.shadowMap.autoUpdate = false;
