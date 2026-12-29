@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { words } from '../src/ui/words.ts';
+import { VOXELS } from '../src/world/build-area.ts';
 import { carryOn, colorsAt, expectLooks, pause, savedGame, showArea, where } from './game.ts';
 import { expect, named, open, settled, test } from './site.ts';
 
@@ -146,14 +147,26 @@ const drawWith = (page: Page, name: string) =>
       if (width === height) Object.assign(window, { shadowSize: width });
       viewport.call(this, x, y, width, height);
     };
+    // The land is the only big shape that reaches further than 2 tiles.
+    const bufferData = WebGL2RenderingContext.prototype.bufferData as (...all: unknown[]) => void;
+    WebGL2RenderingContext.prototype.bufferData = function (this: WebGL2RenderingContext, ...all: unknown[]) {
+      const [, numbers] = all;
+      if (numbers instanceof Float32Array && numbers.length > 100_000 && numbers.some((at) => at > 2)) Object.assign(window, { land: numbers });
+      bufferData.apply(this, all);
+    } as typeof WebGL2RenderingContext.prototype.bufferData;
   }, name);
 
-/** Whether edges are smoothed, and how many pixels wide the picture with the shadows is. */
+/** Whether edges are smoothed, how many pixels wide the picture with the shadows is, and how far the land's pieces overlap, in blocks. */
 const fineness = (page: Page) =>
-  page.evaluate(() => ({
-    smooth: document.querySelector('canvas')!.getContext('webgl2')!.getContextAttributes()!.antialias,
-    shadows: (window as unknown as { shadowSize: number }).shadowSize,
-  }));
+  page.evaluate((voxels) => {
+    const { shadowSize, land } = window as unknown as { shadowSize: number; land: Float32Array };
+    const beyond = land.reduce((most, at) => Math.max(most, Math.abs(at * voxels - Math.round(at * voxels))), 0);
+    return {
+      smooth: document.querySelector('canvas')!.getContext('webgl2')!.getContextAttributes()!.antialias,
+      shadows: shadowSize,
+      overlap: Number(beyond.toFixed(3)),
+    };
+  }, VOXELS);
 
 const canvasWidth = (page: Page) => page.evaluate(() => document.querySelector('canvas')!.width);
 
@@ -161,7 +174,7 @@ test('draws far fewer pixels on a device without a graphics card', async ({ page
   await drawWith(page, 'SwiftShader');
   await open(page, site);
   expect(await canvasWidth(page)).toBe(1024 / 2);
-  expect(await fineness(page)).toEqual({ smooth: false, shadows: 1024 });
+  expect(await fineness(page)).toEqual({ smooth: false, shadows: 1024, overlap: 0.03 });
   await expectHomeTown(page);
 });
 
@@ -187,7 +200,7 @@ test.describe('on a sharp screen', () => {
     await open(page, site);
     const width = () => canvasWidth(page);
     expect(await width()).toBe(2 * 512);
-    expect(await fineness(page)).toEqual({ smooth: true, shadows: 2048 });
+    expect(await fineness(page)).toEqual({ smooth: true, shadows: 2048, overlap: 0.002 });
     // From now on every picture takes at least 40 ms.
     await page.evaluate(() => {
       const draw = window.requestAnimationFrame.bind(window);

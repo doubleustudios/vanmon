@@ -79,7 +79,7 @@ const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
  * kept far thinner than a pixel. Programs that draw without a graphics card round to
  * a sixteenth of a pixel, and need more.
  */
-const OVERLAP = { fine: 0.002, coarse: 0.02 } as const;
+const OVERLAP = { fine: 0.002, coarse: 0.03 } as const;
 
 /** How bright a corner is with 0 to 3 blocks crowding it. */
 const CROWDED = [1, 0.82, 0.68, 0.55] as const;
