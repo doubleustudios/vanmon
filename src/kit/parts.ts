@@ -17,7 +17,8 @@ export interface ButtonOptions {
   disabled?: boolean;
 }
 
-function makeButton(className: string, options: { onPress: () => void; disabled?: boolean }): HTMLButtonElement {
+/** An empty button, for one that holds something other than words or an icon. */
+export function makeButton(className: string, options: { onPress: () => void; disabled?: boolean }): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = className;

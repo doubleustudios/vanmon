@@ -3,6 +3,8 @@ const PATHS = {
   play: '<path d="M8 5.2v13.6a1 1 0 0 0 1.5.9l11-6.8a1 1 0 0 0 0-1.8l-11-6.8A1 1 0 0 0 8 5.2Z" fill="currentColor"/>',
   pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="4"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5" stroke-width="3.5"/>',
+  back: '<path d="M11 5.5 4.5 12l6.5 6.5M5 12h14.5" stroke-width="3"/>',
   close: '<path d="M6 6l12 12M18 6L6 18" stroke-width="3"/>',
   home: '<path d="M4 11.5 12 4.5l8 7M6.5 10v9h11v-9"/>',
   again: '<path d="M19 12a7 7 0 1 1-2.2-5.1M19.5 3.5v4.2h-4.2"/>',

@@ -2,14 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { fitGame } from './fit.ts';
 
 describe('fitGame', () => {
-  it('draws at least 2560x1440 pixels for 1280x720 on a screen with a ratio of 2', () => {
+  it('fills a 16:9 window exactly', () => {
     expect(fitGame(1280, 720, 2, 1280, 720)).toEqual({
-      pixelWidth: 2560,
-      pixelHeight: 1440,
       cssWidth: 1280,
       cssHeight: 720,
+      pixelRatio: 2,
       scale: 1,
+      width: 1280,
+      height: 720,
     });
+  });
+
+  it('gives an iPad, which is less wide, more height to lay menus out in', () => {
+    const fit = fitGame(1024, 768, 2, 1280, 720);
+    expect(fit.width).toBeCloseTo(1280);
+    expect(fit.height).toBeCloseTo(960);
   });
 
   it.each([
@@ -19,11 +26,17 @@ describe('fitGame', () => {
     [600, 900, 1.5],
     [2000, 400, 1.25],
     [333, 777, 3],
-  ])('fits a %ix%i window at ratio %d without leaving it or stretching', (width, height, ratio) => {
+  ])('fills a %ix%i window at ratio %d, with room for a whole 1280x720 menu', (width, height, ratio) => {
     const fit = fitGame(width, height, ratio, 1280, 720);
-    expect(fit.cssWidth).toBeLessThanOrEqual(width + 0.5);
-    expect(fit.cssHeight).toBeLessThanOrEqual(height + 0.5);
-    expect(Math.min(width - fit.cssWidth, height - fit.cssHeight)).toBeLessThan(1);
-    expect(Math.abs(fit.pixelHeight - (fit.pixelWidth * 720) / 1280)).toBeLessThanOrEqual(0.5);
+    expect(fit.width * fit.scale).toBeCloseTo(width);
+    expect(fit.height * fit.scale).toBeCloseTo(height);
+    expect(fit.width).toBeGreaterThanOrEqual(1279.999);
+    expect(fit.height).toBeGreaterThanOrEqual(719.999);
+  });
+
+  it('copes with a window that has no size yet', () => {
+    const fit = fitGame(0, 0, 0, 1280, 720);
+    for (const value of Object.values(fit)) expect(Number.isFinite(value)).toBe(true);
+    expect(fit.pixelRatio).toBe(1);
   });
 });

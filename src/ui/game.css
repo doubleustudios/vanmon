@@ -1,62 +1,209 @@
 /* This game's own screens. Shared parts are styled in src/kit/kit.css, and
    colours and type sizes come from src/theme.ts. */
 
-.title-screen,
-.end-screen {
+.notice-screen {
   position: absolute;
   inset: 0;
   display: grid;
   place-content: center;
-  justify-items: center;
-  gap: 30px;
-  background: var(--color-background);
-  color: var(--color-panel);
+}
+
+.notice-screen .panel {
+  max-width: 800px;
+}
+
+.creature-picture {
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* The title, over Home Town or wherever the player was */
+
+.title-screen,
+.starter-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  padding: 24px;
   text-align: center;
 }
 
-.title-screen > .icon {
-  margin-bottom: -10px;
+.title-screen h1 {
   color: var(--color-highlight);
-  font-size: calc(var(--font-size-title) * 1.25);
+  font-size: calc(var(--font-size-title) * 1.35);
+  /* An outline, so it can be read in front of anything. */
+  -webkit-text-stroke: 20px var(--color-ink);
+  paint-order: stroke fill;
 }
 
-.title-screen .button-go {
-  min-width: 320px;
-  min-height: 116px;
-  font-size: calc(var(--font-size-button) * 1.4);
-}
-
-.title-screen .best {
-  color: var(--color-highlight);
-  font-weight: 600;
-}
-
-.end-screen .panel {
-  min-width: 760px;
-}
-
-.end-score {
+.title-creatures {
   display: flex;
-  align-items: center;
-  gap: 18px;
-  font-size: var(--font-size-title);
-  font-weight: 700;
-  line-height: 1;
+  /* They make room when the window is low and there is much to say. */
+  flex: 0 1 150px;
+  gap: 24px;
+  min-height: 60px;
 }
 
-.end-score .icon {
-  color: color-mix(in srgb, var(--color-highlight), var(--color-ink) 12%);
+.title-creatures .creature-picture {
+  width: 150px;
+  height: 100%;
 }
 
-.hud {
+.title-screen .play {
+  min-width: 380px;
+  min-height: 120px;
+  font-size: calc(var(--font-size-button) * 1.5);
+}
+
+.not-kept {
+  max-width: 1100px;
+  padding: 16px 32px;
+  border-radius: var(--radius);
+  background: var(--color-panel);
+}
+
+.walk-bottom {
   position: absolute;
-  inset: 24px 132px auto 24px;
+  right: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px) / var(--scale));
+  left: 24px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 40px;
+  gap: 16px;
+  text-align: center;
 }
 
-.hud .progress {
-  max-width: 480px;
+/* Fills up from the left while it is held. */
+.hold-button {
+  overflow: hidden;
+}
+
+.hold-button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--color-highlight);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+.hold-button.is-holding::before {
+  transform: none;
+  transition: transform var(--motion-hold-ms) linear;
+}
+
+.hold-button > * {
+  position: relative;
+}
+
+/* Picking a buddy */
+
+.starter-screen {
+  background: var(--color-background);
+}
+
+.starter-top {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  color: var(--color-panel);
+}
+
+.starter-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+
+.starter-card {
+  flex-direction: column;
+  gap: 6px;
+  width: 186px;
+  padding: 18px 8px;
+  border: 8px solid var(--card);
+  font-size: var(--font-size-body);
+}
+
+.starter-card .creature-picture {
+  width: 140px;
+  height: 140px;
+}
+
+.starter-card[aria-pressed='true'] {
+  background: var(--color-highlight);
+}
+
+/* Its room is kept, so nothing jumps when a buddy is tapped. */
+.starter-answers:not(.is-asking) {
+  visibility: hidden;
+}
+
+/* Who is with you and where you are, while walking */
+
+.walk-screen > .place-card {
+  position: absolute;
+  top: calc(24px + env(safe-area-inset-top, 0px) / var(--scale));
+  left: calc(24px + env(safe-area-inset-left, 0px) / var(--scale));
+}
+
+.place-card {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 8px 12px 16px 20px;
+  border-radius: var(--radius);
+  background: var(--color-panel);
+}
+
+.place-card .creature-picture {
+  width: 80px;
+  height: 80px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .title-creatures .creature-picture {
+    animation: hop var(--motion-hop-ms) ease-in-out infinite alternate;
+  }
+
+  .title-creatures .creature-picture:nth-child(2n) {
+    animation-delay: calc(var(--motion-hop-ms) / -2);
+  }
+
+  .title-creatures .creature-picture:nth-child(3n) {
+    animation-delay: calc(var(--motion-hop-ms) / -4);
+  }
+
+  .starter-card[aria-pressed='true'] .creature-picture {
+    animation: hop calc(var(--motion-hop-ms) / 3) ease-in-out 2 alternate;
+  }
+}
+
+@keyframes hop {
+  to {
+    transform: translateY(-20px);
+  }
+}
+
+/* Talking */
+
+.trainer-picture {
+  width: 180px;
+  height: 180px;
+}
+
+/* For grown-ups, with ?fps in the address */
+
+.frame-rate {
+  position: absolute;
+  top: calc(24px + env(safe-area-inset-top, 0px) / var(--scale));
+  right: 0;
+  left: 0;
+  width: max-content;
+  margin-inline: auto;
 }

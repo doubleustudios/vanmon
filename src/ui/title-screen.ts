@@ -1,32 +1,41 @@
-import { icon } from '../kit/icons.ts';
 import { button, row, text } from '../kit/parts.ts';
 import type { Screen } from '../kit/screens.ts';
+import type { SpeciesDef } from '../logic/creatures.ts';
+import { holdButton } from './hold-button.ts';
+import { creaturePicture } from './pictures.ts';
 import { words } from './words.ts';
 
 export function titleScreen(options: {
   title: string;
-  goal: number;
-  bestScore: number;
-  /** False when the browser is not keeping progress. */
-  kept: boolean;
+  /** The creatures that bounce under the title. */
+  creatures: readonly SpeciesDef[];
+  /** Whether there is a game to carry on with. */
+  hasGame: boolean;
+  /** Says that the game is not being kept, when that is so. */
+  note: HTMLElement;
+  holdMs: number;
   readAloud: (words: () => string) => HTMLElement;
+  /** Carries on with the game there is, or starts the first one. */
   onPlay: () => void;
+  /** Starts over. */
+  onNew: () => void;
 }): Screen {
-  const lines = [`${words.howToPlay} ${words.goal(options.goal)}`, words.controls];
-  const best = options.bestScore > 0 ? words.best(options.bestScore) : null;
-  const notKept = options.kept ? null : words.notKept;
-  const spoken = [options.title, ...lines, best, notKept].filter(Boolean).join(' ');
-
+  const spoken = `${options.title}. ${words.titleHelp}`;
   const play = button({ label: words.play, kind: 'go', icon: 'play', onPress: options.onPlay });
+  play.classList.add('play');
+
+  const creatures = document.createElement('div');
+  creatures.className = 'title-creatures';
+  creatures.append(...options.creatures.map(creaturePicture));
+
   const element = document.createElement('section');
   element.className = 'title-screen';
-  element.append(
-    icon('star'),
-    text('h1', options.title),
-    ...lines.map((line) => text('p', line)),
-    row(options.readAloud(() => spoken), play),
-  );
-  if (best) element.append(text('p', best, 'best'));
-  if (notKept) element.append(text('p', notKept, 'small'));
+  element.append(text('h1', options.title), creatures, row(options.readAloud(() => spoken), play));
+  if (options.hasGame) {
+    element.append(
+      holdButton({ label: words.holdForNew, kind: 'plain', icon: 'again', holdMs: options.holdMs, onPress: options.onNew }),
+    );
+  }
+  element.append(options.note);
   return { element, focus: play };
 }

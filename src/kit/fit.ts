@@ -1,17 +1,20 @@
 export interface Fit {
-  /** Size of the drawing, in the screen's own pixels. */
-  pixelWidth: number;
-  pixelHeight: number;
-  /** Size on the page, in CSS pixels. */
+  /** Size of the window, in CSS pixels. The canvas fills it. */
   cssWidth: number;
   cssHeight: number;
+  /** The screen's own pixels per CSS pixel. */
+  pixelRatio: number;
   /** CSS pixels per game unit. */
   scale: number;
+  /** Size of the window in game units: at least the size menus are designed for. */
+  width: number;
+  height: number;
 }
 
 /**
- * The largest undistorted game that fits in the window, drawn with one canvas
- * pixel for every pixel of the screen.
+ * Fills the window. Game units are as large as they can be with the whole
+ * designed size still in view, so a window of another shape has room to spare
+ * in one direction and never too little in the other.
  */
 export function fitGame(
   windowWidth: number,
@@ -20,11 +23,16 @@ export function fitGame(
   gameWidth: number,
   gameHeight: number,
 ): Fit {
-  const ratio = pixelRatio > 0 ? pixelRatio : 1;
-  const scale = Math.min(windowWidth / gameWidth, windowHeight / gameHeight);
-  // The tiny addition stops 1280 * 1.5 from landing on 1919.9999 and losing a pixel.
-  const pixelWidth = Math.max(1, Math.floor(gameWidth * scale * ratio + 1e-6));
-  const pixelHeight = Math.max(1, Math.round((pixelWidth * gameHeight) / gameWidth));
-  const cssWidth = pixelWidth / ratio;
-  return { pixelWidth, pixelHeight, cssWidth, cssHeight: pixelHeight / ratio, scale: cssWidth / gameWidth };
+  // A window can briefly have no size, such as while an iPad app is opening.
+  const cssWidth = Math.max(1, windowWidth);
+  const cssHeight = Math.max(1, windowHeight);
+  const scale = Math.min(cssWidth / gameWidth, cssHeight / gameHeight);
+  return {
+    cssWidth,
+    cssHeight,
+    pixelRatio: pixelRatio > 0 ? pixelRatio : 1,
+    scale,
+    width: cssWidth / scale,
+    height: cssHeight / scale,
+  };
 }

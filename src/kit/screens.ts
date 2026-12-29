@@ -1,7 +1,7 @@
 import { prefersReducedMotion, wait } from './motion.ts';
 
 export interface Screen {
-  /** Shown over the game. Leave it out for a screen that is all Phaser. */
+  /** Shown over the game. */
   element: HTMLElement;
   /** Gets keyboard focus when the screen appears. */
   focus?: HTMLElement;

@@ -1,24 +1,27 @@
-/** Every word this game shows, apart from its title and the shared kit's. */
+/** Every word this game shows, apart from its title, the shared kit's, and what src/logic and src/data say. */
 export const words = {
-  howToPlay: 'Move the basket and catch the falling stars!',
-  controls: 'Use the mouse, the arrow keys, or your finger.',
-  goal: (stars: number) => `Catch ${stars} stars to win.`,
-  best: (score: number) => `Best score: ${score}`,
-  notKept: 'Your best score can’t be kept on this device today, but you can still play.',
+  noWorld: 'Oh no! VanMon can’t draw its world on this screen. Ask a grown-up to try a newer browser.',
+
+  titleHelp: 'Walk around and meet the creatures!',
   play: 'Play',
-  score: 'Stars caught',
-  timeLeft: 'Time left',
-  pause: 'Pause',
-  paused: 'Game paused',
-  pausedHelp: 'Take a rest. Your stars are waiting for you.',
-  carryOn: 'Keep playing',
-  leave: 'Go to the start',
-  won: 'You did it!',
-  lost: 'So close!',
-  caught: (stars: number) => (stars === 1 ? 'You caught 1 star.' : `You caught ${stars} stars.`),
-  tryAgain: (stars: number) => `Catch ${stars} to win. Have another go!`,
-  newBest: 'That’s your best score ever!',
-  playAgain: 'Play again',
-  bonus: 'Maths bonus',
-  bonusDone: (stars: number) => (stars === 1 ? 'The bonus gave you 1 more star.' : `The bonus gave you ${stars} more stars.`),
+  holdForNew: 'Hold for a new game',
+  notKept: 'Your game can’t be kept on this device today, but you can still play.',
+
+  pickBuddy: 'Pick your buddy!',
+  isThisYourBuddy: (name: string) => `${name}?`,
+  yes: 'Yes!',
+  no: 'No',
+  back: 'Back',
+  setOff: (name: string) => `You and ${name} are going on an adventure!`,
+
+  okay: 'Okay!',
+  home: 'Home sweet home!',
+  healed: 'Everyone feels great! 💖',
+
+  /** Only for grown-ups, with ?fps in the address. */
+  frameRate: (now: number, slowest: number, sharpness: number) => `${now} fps, slowest ${slowest}, sharpness ${sharpness}`,
+
+  wildPeeks: (name: string) => `Look! A wild ${name}!`,
+
+  youAreHere: (place: string, buddy: string) => `You are in ${place} with ${buddy}.`,
 } as const;

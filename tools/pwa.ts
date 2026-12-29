@@ -47,6 +47,8 @@ export function pwa(options: PwaOptions): Plugin {
   let publicDir = 'public';
   return {
     name: 'game-pwa',
+    // So that an old copy of the game, kept for offline play, knows a newer one's saves.
+    config: () => ({ define: { 'import.meta.env.BUILT': JSON.stringify(Date.now()) } }),
     configResolved(config) {
       publicDir = config.publicDir;
     },

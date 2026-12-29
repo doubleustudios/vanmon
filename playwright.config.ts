@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',
+  fullyParallel: true,
   timeout: 60_000,
   // GitHub's machines have no graphics card, so the game runs slowly there.
   expect: { timeout: 15_000 },
